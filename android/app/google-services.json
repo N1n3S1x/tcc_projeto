@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "703262084009",
+    "project_id": "sistematcc-4a365",
+    "storage_bucket": "sistematcc-4a365.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:703262084009:android:bb10dea8267b2a524512b8",
+        "android_client_info": {
+          "package_name": "com.example.sistema_tcc_1"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBUbfSw28rPiv8Fe-zeFXlojFfKPVxapew"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
