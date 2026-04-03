@@ -1,7 +1,9 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
+import 'package:sistema_tcc_final/telas/reserva/tela_basee.dart';
 import 'package:sistema_tcc_final/telas/usuarioAluno/tela_aluno.dart';
 import 'package:sistema_tcc_final/telas/usuarioProfessor/tela_Professor.dart';
+import 'package:sistema_tcc_final/telas/usuarioProfessor/tela_Professor_reserva1.dart';
 // Certifique-se de que os caminhos para seus widgets antigos estão corretos
 import '../widgets/navegador_telas.dart';
 import '../widgets/buttons/social_buttons.dart';
@@ -44,7 +46,7 @@ class _TelaLoginState extends State<TelaLogin> {
                 borderRadius: BorderRadius.circular(16),
                 boxShadow: [
                   BoxShadow(
-                    color: Colors.black.withOpacity(0.05),
+                    color: Colors.black.withAlpha(13), // 0.05 * 255 = 13
                     blurRadius: 20,
                     offset: const Offset(0, 10),
                   ),
@@ -199,7 +201,7 @@ class _TelaLoginState extends State<TelaLogin> {
                             var senha = _senhaController.text = _senhaController
                                 .text
                                 .trim();
-
+                            //#TODO: Implementar autenticação real com Firebase Auth ou outro serviço
                             if (email == 'joao@aluno.com') {
                               NavegadorTelas().navegarSemRetorno(
                                 context,
@@ -215,7 +217,7 @@ class _TelaLoginState extends State<TelaLogin> {
                                 senha == '123456') {
                               NavegadorTelas().navegarSemRetorno(
                                 context,
-                                TelaProfessor(),
+                                TelaProfessorReserva11(),
                               );
                             } else {
                               ScaffoldMessenger.of(context).showSnackBar(
@@ -384,7 +386,10 @@ class _TelaLoginState extends State<TelaLogin> {
           } else if (email == 'ana@coordenacao.com' && senha == '123456') {
             NavegadorTelas().navegarSemRetorno(context, TelaHome());
           } else if (email == 'maria@professor.com' && senha == '123456') {
-            NavegadorTelas().navegarSemRetorno(context, TelaProfessor());
+            NavegadorTelas().navegarSemRetorno(
+              context,
+              TelaProfessor(),
+            ); // teamplate professer TelaProfessor()
           } else {
             ScaffoldMessenger.of(context).showSnackBar(
               const SnackBar(content: Text('Credenciais inválidas.')),

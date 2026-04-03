@@ -159,7 +159,9 @@ class _TelaProfessorState extends State<TelaProfessor> {
           // Info do Usuário e Botão Sair
           Container(
             padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(color: Colors.white.withOpacity(0.05)),
+            decoration: BoxDecoration(
+              color: Colors.white.withAlpha(13),
+            ), // 0.05 * 255 = 13
             child: SingleChildScrollView(
               scrollDirection: Axis.horizontal,
               physics: const NeverScrollableScrollPhysics(),
@@ -198,7 +200,7 @@ class _TelaProfessorState extends State<TelaProfessor> {
               }
             },
             borderRadius: BorderRadius.circular(8),
-            hoverColor: EstilosApp.primary.withOpacity(0.5),
+            hoverColor: EstilosApp.primary.withAlpha(128), // 0.5 * 255 = 128
             child: Padding(
               padding: const EdgeInsets.symmetric(
                 horizontal: 16.0,
@@ -298,19 +300,42 @@ class _TelaProfessorState extends State<TelaProfessor> {
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
           // Lógica responsiva do botão do menu
-          IconButton(
-            icon: const Icon(Icons.menu, color: EstilosApp.textLight),
-            onPressed: () {
-              if (isDesktop) {
-                // No desktop: recolhe/expande a barra lateral
-                setState(() {
-                  _isSidebarExpanded = !_isSidebarExpanded;
-                });
-              } else {
-                // No celular: abre o Drawer deslizante
-                _scaffoldKey.currentState?.openDrawer();
-              }
-            },
+          Material(
+            color: Colors.white,
+            child: Center(
+              child: Ink(
+                decoration: const ShapeDecoration(
+                  color: EstilosApp.cinzaClaro,
+                  shape: CircleBorder(),
+                ),
+                child: IconButton(
+                  icon: const Icon(Icons.menu, color: EstilosApp.primary),
+                  onPressed: () {
+                    if (isDesktop) {
+                      // No desktop: recolhe/expande a barra lateral
+                      setState(() {
+                        _isSidebarExpanded = !_isSidebarExpanded;
+                      });
+                    } else {
+                      // No celular: abre o Drawer deslizante
+                      _scaffoldKey.currentState?.openDrawer();
+                    }
+                  },
+                ),
+              ),
+            ),
+          ),
+          Text(
+            [
+              "Lançar Notas",
+              "Lançar Atividades",
+              "Ocorrências",
+            ][_abaSelecionada], // Título dinâmico baseado na aba
+            style: const TextStyle(
+              fontSize: 20,
+              fontWeight: FontWeight.bold,
+              color: EstilosApp.textDark,
+            ),
           ),
           Row(
             children: [
@@ -372,7 +397,7 @@ class LancarNotasView extends StatelessWidget {
           ),
           const Text(
             "Registre as notas dos alunos por disciplina e bimestre",
-            style: TextStyle(color: EstilosApp.textLight),
+            style: TextStyle(color: Color.fromARGB(255, 0, 0, 0)),
           ),
           const SizedBox(height: 24),
 
@@ -440,7 +465,7 @@ class LancarNotasView extends StatelessWidget {
                 SingleChildScrollView(
                   scrollDirection: Axis.horizontal,
                   child: DataTable(
-                    headingRowColor: MaterialStateProperty.all(
+                    headingRowColor: WidgetStateProperty.all(
                       EstilosApp.background,
                     ),
                     columns: const [

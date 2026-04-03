@@ -4,19 +4,21 @@ import 'package:sistema_tcc_final/utils/estilos_app.dart';
 
 import '../../widgets/navegador_telas.dart';
 import '../tela_home.dart';
-// import '../../utils/estilos_app.dart'; // Mantido comentado para referência
 
-class TelaBase extends StatefulWidget {
-  final String? appBarTitle;
+class TelaBase extends StatelessWidget {
+  // 1. appBarTitle agora é não-nulo, pois é required.
+  final String appBarTitle;
   final Widget corpo;
+  // 2. FAB opcional para que nem toda tela seja obrigada a ter o botão "+"
+  final Widget? floatingActionButton;
 
-  const TelaBase({super.key, required this.corpo, required this.appBarTitle});
+  const TelaBase({
+    super.key,
+    required this.corpo,
+    required this.appBarTitle,
+    this.floatingActionButton,
+  });
 
-  @override
-  State<TelaBase> createState() => _TelaBaseState();
-}
-
-class _TelaBaseState extends State<TelaBase> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -25,19 +27,18 @@ class _TelaBaseState extends State<TelaBase> {
       // --- APP BAR ---
       appBar: AppBar(
         title: Text(
-          widget.appBarTitle!,
+          appBarTitle, // Sem necessidade do "!" aqui
           style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 20),
         ),
         backgroundColor: EstilosApp.corPrimariaEscura,
-        foregroundColor: Colors.white, // Deixa os ícones e texto brancos
-        elevation: 0, // Tirar a sombra para um visual mais "flat" e moderno
+        foregroundColor: Colors.white,
+        elevation: 0,
         centerTitle: true,
       ),
 
       // --- DRAWER (MENU LATERAL) ---
       drawer: Drawer(
-        backgroundColor:
-            EstilosApp.corPrimariaEscura, // Fundo escuro como na imagem
+        backgroundColor: EstilosApp.corPrimariaEscura,
         shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.only(
             topRight: Radius.circular(20),
@@ -56,12 +57,10 @@ class _TelaBaseState extends State<TelaBase> {
                 right: 20,
               ),
               decoration: BoxDecoration(
-                color: const Color(
-                  0xFF2D2D6A,
-                ), // Um tom um pouco mais claro que o fundo
+                color: const Color(0xFF2D2D6A),
                 border: Border(
                   bottom: BorderSide(
-                    color: Colors.white.withOpacity(0.1),
+                    color: Colors.white.withAlpha(25),
                     width: 1,
                   ),
                 ),
@@ -69,24 +68,21 @@ class _TelaBaseState extends State<TelaBase> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  // Avatar circular com fallback para Letra
                   Row(
                     children: [
                       Container(
                         width: 60,
                         height: 60,
-                        decoration: BoxDecoration(
-                          color: EstilosApp.corDestaque,
+                        decoration: const BoxDecoration(
+                          color: Colors.purple, // Fallback color
                           shape: BoxShape.circle,
-                          image: const DecorationImage(
-                            // Se a imagem falhar ou não existir, o fundo roxo prevalece
+                          image: DecorationImage(
                             image: AssetImage(
                               'assets/images/meu_personagem.jpg',
                             ),
                             fit: BoxFit.cover,
                           ),
                         ),
-                        // Fallback caso não tenha foto (exibe a inicial)
                         alignment: Alignment.center,
                         child: const Text(
                           'U',
@@ -138,7 +134,7 @@ class _TelaBaseState extends State<TelaBase> {
                     icone: Icons.home_outlined,
                     titulo: 'Início',
                     onTap: () {
-                      Navigator.pop(context); // Fecha o drawer primeiro
+                      Navigator.pop(context);
                       NavegadorTelas().navegarParaTela(
                         context,
                         const TelaHome(),
@@ -171,14 +167,12 @@ class _TelaBaseState extends State<TelaBase> {
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(10),
                 ),
-                tileColor: EstilosApp.corSair.withOpacity(
-                  0.1,
-                ), // Fundo avermelhado bem suave
-                leading: Icon(Icons.exit_to_app, color: EstilosApp.corSair),
-                title: Text(
+                tileColor: Colors.redAccent.withAlpha(25),
+                leading: const Icon(Icons.exit_to_app, color: Colors.redAccent),
+                title: const Text(
                   'Sair do Sistema',
                   style: TextStyle(
-                    color: EstilosApp.corSair,
+                    color: Colors.redAccent,
                     fontWeight: FontWeight.bold,
                   ),
                 ),
@@ -192,33 +186,16 @@ class _TelaBaseState extends State<TelaBase> {
         ),
       ),
 
-      // --- CORPO DA TELA ---
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(
-          24.0,
-        ), // Aumentei um pouco o padding para respirar melhor
-        child: widget.corpo,
-      ),
+      // 3. Corpo limpo. O SingleChildScrollView e o Padding devem ir
+      // na tela que for utilizar o widget.corpo, caso ela precise.
+      body: corpo,
 
-      // --- BOTÃO FLUTUANTE (FAB) ---
-      floatingActionButton: FloatingActionButton(
-        onPressed: () {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Ação principal acionada!')),
-          );
-        },
-        backgroundColor: EstilosApp.corDestaque, // Roxo vibrante
-        foregroundColor: Colors.white,
-        elevation: 4,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
-        ), // Mais arredondado, visual moderno
-        child: const Icon(Icons.add, size: 28),
-      ),
+      // 4. Recebe o FAB dinâmico (se a tela não passar nada, fica nulo e não aparece)
+      floatingActionButton: floatingActionButton,
     );
   }
 
-  // Método auxiliar para criar itens de menu limpos e consistentes
+  // Método auxiliar movido para dentro do StatelessWidget
   Widget _construirItemMenu({
     required IconData icone,
     required String titulo,
@@ -231,7 +208,7 @@ class _TelaBaseState extends State<TelaBase> {
         titulo,
         style: const TextStyle(color: Colors.white, fontSize: 16),
       ),
-      hoverColor: Colors.white.withOpacity(0.1),
+      hoverColor: Colors.white.withAlpha(25),
       onTap: onTap,
     );
   }
