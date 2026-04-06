@@ -17,15 +17,18 @@ class _TelaProfessorReserva11State extends State<TelaProfessorReserva11> {
   @override
   Widget build(BuildContext context) {
     return const TemplateDashboardBase1(
-      appBarTitle: "Tela Professorasdasdas",
+      appBarTitle: "Tela Professorasdasdaasdasdss",
       telas: [
         LancarNotasDesignView(),
         Center(
-          child: Text("Conteúdo da Tela Professor - Reserva adasdasdasd1"),
+          child: Text(
+            "Conteúdo da Tela Professor - Reserva adasdasdasasaasad1",
+          ),
         ),
         Center(child: Text("Conteúdo da Tela Professor - Reserva 2")),
+        Center(child: Text("Conteúdo da Tela Professor - Reserva 2")),
       ],
-      titulosAbas: ['Título da Tela 1asdas', 'Título da Tela 2'],
+      titulosAbas: ['Notas', 'Frequência', 'Atividades', "Horários"],
       corpo: Center(child: Text("Conteúdo da Tela Professor - Reserva 1")),
     );
   }
@@ -235,21 +238,68 @@ Widget _construirDropdown(String label, List<String> itens) {
 }
 
 // ==========================================
-// TELA PRINCIPAL
+// TELA PRINCIPAL (Agora com Estado e Lógica de Filtro)
 // ==========================================
-class LancarNotasDesignView extends StatelessWidget {
+class LancarNotasDesignView extends StatefulWidget {
   const LancarNotasDesignView({super.key});
 
   @override
+  State<LancarNotasDesignView> createState() => _LancarNotasDesignViewState();
+}
+
+class _LancarNotasDesignViewState extends State<LancarNotasDesignView> {
+  // 1. Variáveis de Estado (Memória da tela)
+  String turmaSelecionada = "9º A";
+  String disciplinaSelecionada = "Matemática";
+  String bimestreSelecionado = "1º Bimestre";
+
+  // 2. Simulação de um banco de dados de alunos do sistema
+  final List<Map<String, String>> bancoDeAlunos = [
+    {"nome": "João Silva", "turma": "9º A"},
+    {"nome": "Maria Santos", "turma": "9º A"},
+    {"nome": "Pedro Oliveira", "turma": "9º A"},
+    {"nome": "Ana Costa", "turma": "9º A"},
+    {"nome": "Carlos Souza", "turma": "9º B"},
+    {"nome": "Carla Dias", "turma": "9º B"},
+    {"nome": "Marcos Paulo", "turma": "8º A"},
+    {"nome": "Beatriz Lima", "turma": "8º A"},
+    {"nome": "Juliana Alves", "turma": "7º A"},
+  ];
+
+  @override
   Widget build(BuildContext context) {
-    return const SingleChildScrollView(
-      padding: EdgeInsets.all(32),
+    // 3. A MÁGICA DO FILTRO: Pega apenas os alunos da turma selecionada!
+    final alunosFiltrados = bancoDeAlunos
+        .where((aluno) => aluno["turma"] == turmaSelecionada)
+        .toList();
+
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(32),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          CardFiltrosWidget(), // Widget isolado dos filtros
-          SizedBox(height: 32),
-          CardTabelaAlunosWidget(), // Widget isolado da tabela
+          // 4. Passamos os valores atuais e as funções para atualizar os filtros
+          CardFiltrosWidget(
+            turmaAtual: turmaSelecionada,
+            disciplinaAtual: disciplinaSelecionada,
+            bimestreAtual: bimestreSelecionado,
+            onTurmaChanged: (novaTurma) {
+              setState(() => turmaSelecionada = novaTurma!);
+            },
+            onDisciplinaChanged: (novaDisciplina) {
+              setState(() => disciplinaSelecionada = novaDisciplina!);
+            },
+            onBimestreChanged: (novoBimestre) {
+              setState(() => bimestreSelecionado = novoBimestre!);
+            },
+          ),
+          const SizedBox(height: 32),
+
+          // 5. Passamos a lista JÁ FILTRADA para a tabela desenhar
+          CardTabelaAlunosWidget(
+            turmaNome: turmaSelecionada,
+            alunos: alunosFiltrados,
+          ),
         ],
       ),
     );
@@ -260,7 +310,22 @@ class LancarNotasDesignView extends StatelessWidget {
 // 1. WIDGET: CARD DE FILTROS
 // ==========================================
 class CardFiltrosWidget extends StatelessWidget {
-  const CardFiltrosWidget({super.key});
+  final String turmaAtual;
+  final String disciplinaAtual;
+  final String bimestreAtual;
+  final ValueChanged<String?> onTurmaChanged;
+  final ValueChanged<String?> onDisciplinaChanged;
+  final ValueChanged<String?> onBimestreChanged;
+
+  const CardFiltrosWidget({
+    super.key,
+    required this.turmaAtual,
+    required this.disciplinaAtual,
+    required this.bimestreAtual,
+    required this.onTurmaChanged,
+    required this.onDisciplinaChanged,
+    required this.onBimestreChanged,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -271,26 +336,37 @@ class CardFiltrosWidget extends StatelessWidget {
         borderRadius: BorderRadius.circular(12),
         border: Border.all(color: Colors.grey.shade300, width: 1),
       ),
-      child: const Row(
+      child: Row(
         children: [
           Expanded(
             child: DropdownCustomizadoWidget(
               label: "Turma",
-              itens: ["9º A", "8º A", "7º A"],
+              itens: const ["9º A", "9º B", "8º A", "7º A"],
+              valorAtual: turmaAtual, // Recebe do Pai
+              onChanged: onTurmaChanged, // Avisa o Pai quando mudar
             ),
           ),
-          SizedBox(width: 24),
+          const SizedBox(width: 24),
           Expanded(
             child: DropdownCustomizadoWidget(
               label: "Disciplina",
-              itens: ["Matemática", "Português", "Ciências"],
+              itens: const ["Matemática", "Português", "Ciências"],
+              valorAtual: disciplinaAtual,
+              onChanged: onDisciplinaChanged,
             ),
           ),
-          SizedBox(width: 24),
+          const SizedBox(width: 24),
           Expanded(
             child: DropdownCustomizadoWidget(
               label: "Bimestre",
-              itens: ["1º Bimestre", "2º Bimestre", "3º Bimestre"],
+              itens: const [
+                "1º Bimestre",
+                "2º Bimestre",
+                "3º Bimestre",
+                "4º Bimestre",
+              ],
+              valorAtual: bimestreAtual,
+              onChanged: onBimestreChanged,
             ),
           ),
         ],
@@ -303,7 +379,14 @@ class CardFiltrosWidget extends StatelessWidget {
 // 2. WIDGET: CARD DA TABELA DE ALUNOS
 // ==========================================
 class CardTabelaAlunosWidget extends StatelessWidget {
-  const CardTabelaAlunosWidget({super.key});
+  final String turmaNome;
+  final List<Map<String, String>> alunos;
+
+  const CardTabelaAlunosWidget({
+    super.key,
+    required this.turmaNome,
+    required this.alunos,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -319,11 +402,11 @@ class CardTabelaAlunosWidget extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Padding(
-              padding: EdgeInsets.all(24.0),
+            Padding(
+              padding: const EdgeInsets.all(24.0),
               child: Text(
-                "Alunos - 9º A",
-                style: TextStyle(
+                "Alunos - $turmaNome", // Título dinâmico baseado no filtro!
+                style: const TextStyle(
                   fontSize: 20,
                   fontWeight: FontWeight.bold,
                   color: Color(0xFF1E293B),
@@ -350,14 +433,10 @@ class CardTabelaAlunosWidget extends StatelessWidget {
                   DataColumn(label: Text("Turma")),
                   DataColumn(label: Text("Nota (0-10)")),
                 ],
-                rows: [
-                  _construirLinha("João Silva", "9º A"),
-                  _construirLinha("Maria Santos", "9º A"),
-                  _construirLinha("Pedro Oliveira", "9º A"),
-                  _construirLinha("Ana Costa", "9º A"),
-                  _construirLinha("Lucas Ferreira", "9º A"),
-                  _construirLinha("Juliana Alves", "9º A"),
-                ],
+                // Geramos as linhas da tabela automaticamente com base na lista filtrada
+                rows: alunos.map((aluno) {
+                  return _construirLinha(aluno["nome"]!, aluno["turma"]!);
+                }).toList(),
               ),
             ),
           ],
@@ -366,13 +445,12 @@ class CardTabelaAlunosWidget extends StatelessWidget {
     );
   }
 
-  // Método auxiliar mantido privado pois só pertence à tabela
   DataRow _construirLinha(String nome, String turma) {
     return DataRow(
       cells: [
         DataCell(Text(nome)),
         DataCell(Text(turma)),
-        const DataCell(InputNotaWidget()), // Usando o Widget isolado de input
+        const DataCell(InputNotaWidget()),
       ],
     );
   }
@@ -384,31 +462,23 @@ class CardTabelaAlunosWidget extends StatelessWidget {
 // ==========================================
 
 // 1. Mudamos para StatefulWidget
-class DropdownCustomizadoWidget extends StatefulWidget {
+// ==========================================
+// 3. WIDGET COMPONENTIZADO: DROPDOWN
+// (Agora ele é Stateless e conversa com o Pai perfeitamente!)
+// ==========================================
+class DropdownCustomizadoWidget extends StatelessWidget {
   final String label;
   final List<String> itens;
+  final String valorAtual;
+  final ValueChanged<String?> onChanged;
 
   const DropdownCustomizadoWidget({
     super.key,
     required this.label,
     required this.itens,
+    required this.valorAtual,
+    required this.onChanged,
   });
-
-  @override
-  State<DropdownCustomizadoWidget> createState() =>
-      _DropdownCustomizadoWidgetState();
-}
-
-class _DropdownCustomizadoWidgetState extends State<DropdownCustomizadoWidget> {
-  // 2. Variável que vai guardar o que está selecionado no momento
-  String? valorSelecionado;
-
-  @override
-  void initState() {
-    super.initState();
-    // 3. Quando a tela carregar, é definido o primeiro item da lista como padrão
-    valorSelecionado = widget.itens.first;
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -416,19 +486,17 @@ class _DropdownCustomizadoWidgetState extends State<DropdownCustomizadoWidget> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          widget
-              .label, // Como estamos no State, usamos 'widget.' para acessar os dados
+          label,
           style: TextStyle(fontSize: 14, color: Colors.grey.shade700),
         ),
         const SizedBox(height: 8),
         SizedBox(
           height: 44,
           child: DropdownButtonFormField2<String>(
-            // 4. Aqui nós passamos a variável dinâmica em vez do valor fixo
-            valueListenable: ValueNotifier<String?>(valorSelecionado),
+            // 1. Recebe o valor exato que o Pai mandou
+            valueListenable: ValueNotifier(valorAtual),
 
             isExpanded: true,
-
             dropdownStyleData: DropdownStyleData(
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(8),
@@ -437,20 +505,17 @@ class _DropdownCustomizadoWidgetState extends State<DropdownCustomizadoWidget> {
               elevation: 3,
               offset: const Offset(0, -4),
             ),
-
             iconStyleData: IconStyleData(
               icon: Icon(
                 Icons.keyboard_arrow_down,
                 color: Colors.grey.shade600,
               ),
             ),
-
             style: const TextStyle(
               color: Color(0xFF1E293B),
               fontSize: 14,
               fontWeight: FontWeight.w500,
             ),
-
             decoration: InputDecoration(
               filled: true,
               fillColor: Colors.grey.shade50,
@@ -468,9 +533,8 @@ class _DropdownCustomizadoWidgetState extends State<DropdownCustomizadoWidget> {
                 borderSide: const BorderSide(color: Colors.blueAccent),
               ),
             ),
-
-            items: widget.itens.map((e) {
-              return DropdownItem(
+            items: itens.toSet().toList().map((String e) {
+              return DropdownItem<String>(
                 value: e,
                 child: Text(
                   e,
@@ -483,22 +547,14 @@ class _DropdownCustomizadoWidgetState extends State<DropdownCustomizadoWidget> {
               );
             }).toList(),
 
-            // 5. A MÁGICA ACONTECE AQUI:
-            onChanged: (novoValor) {
-              setState(() {
-                valorSelecionado = novoValor; // Atualiza a variável
-              });
-
-              // Implementar a Lógida do Filtrooo
-              // print("O usuário selecionou: $novoValor");
-            },
+            // 2. A MÁGICA: Quando alguém clica, ele grita pro Pai avisando!
+            onChanged: onChanged,
           ),
         ),
       ],
     );
   }
 }
-
 // ==========================================
 // 4. WIDGET COMPONENTIZADO: INPUT DE NOTA
 // ==========================================
@@ -643,3 +699,9 @@ class NotaInputFormatter extends TextInputFormatter {
     return oldValue;
   }
 }
+
+
+// ==============================
+// 5: widget itens menu personalizado (EXEMPLO DE USO DO NOVO PARÂMETRO 'itensMenu' NA TEMPLATE DASHBOARD)
+// ==============================
+

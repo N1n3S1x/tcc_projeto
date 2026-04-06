@@ -36,7 +36,7 @@ class _TelaAlunoNotasState extends State<TelaAlunoNotas> {
       key: _scaffoldKey, // Adicionado a chave aqui
       // [RESPONSIVIDADE] Só exibe o Drawer se for Mobile
       drawer: isMobile ? const Drawer(child: SidebarWidget()) : null,
-      backgroundColor: EstilosApp.background ?? Colors.grey[50], // Fundo claro
+      backgroundColor: EstilosApp.background, // Fundo claro
 
       body: Row(
         children: [

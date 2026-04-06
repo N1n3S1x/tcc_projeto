@@ -11,6 +11,8 @@ class TemplateDashboardBase1 extends StatefulWidget {
   final String appBarTitle;
   final List<Widget> telas;
   final List<String> titulosAbas;
+  final Widget?
+  itensMenu; // Adicionado para permitir itens de menu personalizados
 
   const TemplateDashboardBase1({
     super.key,
@@ -18,6 +20,7 @@ class TemplateDashboardBase1 extends StatefulWidget {
     required this.telas,
     required this.titulosAbas,
     required this.corpo,
+    this.itensMenu,
   });
 
   @override
@@ -57,7 +60,12 @@ class _TemplateDashboardBase1State extends State<TemplateDashboardBase1> {
 
       drawer: isDesktop
           ? null
-          : Drawer(child: _construirSidebar(isMobile: true)),
+          : Drawer(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.start,
+                children: [_construirSidebar(isMobile: true)],
+              ),
+            ),
 
       body: Row(
         children: [
@@ -77,6 +85,34 @@ class _TemplateDashboardBase1State extends State<TemplateDashboardBase1> {
 
   Widget _construirSidebar({required bool isMobile}) {
     final bool expandido = isMobile ? true : _isSidebarExpanded;
+    final List<Widget> itensMenuu = widget.itensMenu != null
+        ? [widget.itensMenu!]
+        : [
+            _construirItemMenu(
+              icone: Icons.assignment_outlined,
+              titulo: "Notas",
+              index: 0,
+              isMobile: isMobile,
+            ),
+            _construirItemMenu(
+              icone: Icons.description_outlined,
+              titulo: "Frequência",
+              index: 1,
+              isMobile: isMobile,
+            ),
+            _construirItemMenu(
+              icone: Icons.schedule_outlined,
+              titulo: "Atividades/Trabalhos",
+              index: 2,
+              isMobile: isMobile,
+            ),
+            _construirItemMenu(
+              icone: Icons.dataset,
+              titulo: "Horários",
+              index: 3,
+              isMobile: isMobile,
+            ),
+          ];
 
     return AnimatedContainer(
       duration: const Duration(milliseconds: 250),
@@ -175,22 +211,16 @@ class _TemplateDashboardBase1State extends State<TemplateDashboardBase1> {
           // TODO: [6] ITENS DO MENU
           // Crie um _construirItemMenu para cada tela que você listou no passo [1].
           // ==================================================================
-          _construirItemMenu(
-            icone: Icons.assignment_outlined,
-            titulo: "Menu 1",
-            index: 0,
-            isMobile: isMobile,
-          ),
-          _construirItemMenu(
-            icone: Icons.description_outlined,
-            titulo: "Menu 2",
-            index: 1,
-            isMobile: isMobile,
-          ),
+          itensMenuu.isNotEmpty
+              ? Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: itensMenuu,
+                )
+              : const SizedBox.shrink(),
 
           const Spacer(),
 
-          // Info do Usuário e Botão Sair no rodapé
+          // TODO: [7.1] Info do Usuário e Botão Sair no rodapé
           Container(
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
