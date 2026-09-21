@@ -127,62 +127,11 @@ class Aluno {
   Aluno({required this.matricula, required this.nome, double nota = 0.0}) : _nota = nota;
   
   double get nota => _nota;
-  set nota(double novaNota) => _nota = novaNota; 
+  set nota(double novaNota) => _nota = novaNota;
 }
 */
 
 // 3. Exemplo de Uso
 void main() {
   // Criando alguns alunos (usando a classe Aluno do exemplo anterior)
-  var maria = Aluno(
-    matricula: 101,
-    nomeCompleto: 'Maria',
-    email: 'emailteste1@outlook.com',
-  );
-  var joao = Aluno(
-    matricula: 102,
-    nomeCompleto: 'João',
-    email: 'emailteste2@outlook.com',
-  );
-  var ana = Aluno(
-    matricula: 103,
-    nomeCompleto: 'Ana',
-    email: 'emailteste3@outlook.com',
-  );
-
-  // Criação da turma
-  var t1 = Turma(
-    codigo: 'MAT-2025',
-    disciplina: 'Matemática Avançada',
-    ano: 2025,
-    professor: 'Dr. Ricardo M.',
-  );
-
-  // Adicionando alunos
-  t1.adicionarAluno(maria);
-  t1.adicionarAluno(joao);
-  t1.adicionarAluno(ana);
-  t1.adicionarAluno(maria); // Tentativa duplicada
-
-  // Exibe informações e estatísticas
-  t1.exibirInformacoes();
-  /*
-    Saída esperada:
-    Total de Alunos: 3
-    Média da Turma: 7.83
-  */
-
-  // Removendo um aluno
-  t1.removerAluno(102); // Remove João
-
-  // Mudando o professor
-  t1.professor = 'Profa. Lúcia S.';
-
-  // Exibe informações atualizadas
-  t1.exibirInformacoes();
-  /*
-    Saída esperada:
-    Total de Alunos: 2
-    Média da Turma: 8.75 (apenas Maria e Ana)
-  */
 }

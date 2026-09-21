@@ -1,10 +1,11 @@
 import 'package:flutter/material.dart';
-import 'package:sistema_tcc_final/telas/base/tela_base.dart';
-import 'package:sistema_tcc_final/telas/reserva/tela_basee.dart';
+// import 'package:sistema_tcc_final/telas/base/tela_base.dart';
+// import 'package:sistema_tcc_final/telas/reserva/tela_basee.dart';
 import 'package:sistema_tcc_final/telas/reserva/tela_basee_reserva1.dart';
 import 'package:sistema_tcc_final/utils/estilos_app.dart';
 import 'package:dropdown_button2/dropdown_button2.dart';
 import 'package:flutter/services.dart';
+import 'package:sistema_tcc_final/widgets/calendario/calendario_widget.dart';
 
 class TelaProfessorReserva11 extends StatefulWidget {
   const TelaProfessorReserva11({super.key});
@@ -25,7 +26,12 @@ class _TelaProfessorReserva11State extends State<TelaProfessorReserva11> {
             "Conteúdo da Tela Professor - Reserva adasdasdasasaasad1",
           ),
         ),
-        Center(child: Text("Conteúdo da Tela Professor - Reserva 2")),
+        Column(
+          children: [
+            Center(child: Text("Conteúdo da Tela Professor - Reserva 2")),
+            CalendarioWidget(),
+          ],
+        ),
         Center(child: Text("Conteúdo da Tela Professor - Reserva 2")),
       ],
       titulosAbas: ['Notas', 'Frequência', 'Atividades', "Horários"],

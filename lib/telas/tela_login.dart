@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:sistema_tcc_final/telas/reserva/tela_basee.dart';
 import 'package:sistema_tcc_final/telas/usuarioAluno/tela_aluno.dart';
@@ -22,6 +25,23 @@ class _TelaLoginState extends State<TelaLogin> {
 
   final TextEditingController _emailController = TextEditingController();
   final TextEditingController _senhaController = TextEditingController();
+  bool _isLoading = false;
+
+  // Teste para Saber se o Usuário já está logado no Firebase Auth
+  @override
+  void initState() {
+    super.initState();
+    // Verifica quem é o usuário logado assim que a tela de login abre
+    var usuarioLogado = FirebaseAuth.instance.currentUser;
+
+    if (usuarioLogado == null) {
+      print("✅ LOGOUT PERFEITO: Não há nenhum usuário na memória do Firebase.");
+    } else {
+      print(
+        "❌ ATENÇÃO: O usuário ${usuarioLogado.email} ainda está logado no cache!",
+      );
+    }
+  }
 
   @override
   void dispose() {
@@ -191,43 +211,25 @@ class _TelaLoginState extends State<TelaLogin> {
                       width: double.infinity,
                       height: 48,
                       child: ElevatedButton(
-                        onPressed: () {
-                          // Verifica se o formulário é válido antes de prosseguir
-                          if (_formKey.currentState!.validate()) {
-                            // login(_emailController.text, _senhaController.text);
-                            var email = _emailController.text = _emailController
-                                .text
-                                .trim();
-                            var senha = _senhaController.text = _senhaController
-                                .text
-                                .trim();
-                            //#TODO: Implementar autenticação real com Firebase Auth ou outro serviço
-                            if (email == 'joao@aluno.com') {
-                              NavegadorTelas().navegarSemRetorno(
-                                context,
-                                TelaAlunoNotas(),
-                              );
-                            } else if (email == 'ana@coordenacao.com' &&
-                                senha == '123456') {
-                              NavegadorTelas().navegarSemRetorno(
-                                context,
-                                TelaHome(),
-                              );
-                            } else if (email == 'maria@professor.com' &&
-                                senha == '123456') {
-                              NavegadorTelas().navegarSemRetorno(
-                                context,
-                                TelaProfessorReserva11(),
-                              );
-                            } else {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(
-                                  content: Text('Credenciais inválidas.'),
-                                ),
-                              );
-                            }
-                          }
-                        },
+                        onPressed: _isLoading
+                            ? null
+                            : () {
+                                // Verifica se o formulário é válido antes de prosseguir
+                                if (_formKey.currentState!.validate()) {
+                                  // login(_emailController.text, _senhaController.text);
+
+                                  //#TODO: Implementar autenticação real com Firebase Auth ou outro serviço
+
+                                  if (_formKey.currentState!.validate()) {
+                                    String emailLimpo = _emailController.text
+                                        .trim();
+                                    String senhaLimpa = _senhaController.text
+                                        .trim();
+                                    // TODO: Chamar a função de login real aqui, passando emailLimpo e senhaLimpa
+                                    login(context, emailLimpo, senhaLimpa);
+                                  }
+                                }
+                              },
                         style: ElevatedButton.styleFrom(
                           backgroundColor: const Color(0xFF4F46E5),
                           foregroundColor: Colors.white,
@@ -236,13 +238,22 @@ class _TelaLoginState extends State<TelaLogin> {
                             borderRadius: BorderRadius.circular(8),
                           ),
                         ),
-                        child: const Text(
-                          "Entrar com Email",
-                          style: TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w500,
-                          ),
-                        ),
+                        child: _isLoading
+                            ? const SizedBox(
+                                height: 24,
+                                width: 24,
+                                child: CircularProgressIndicator(
+                                  color: Colors.white,
+                                  strokeWidth: 2.5,
+                                ),
+                              )
+                            : const Text(
+                                "Entrar com Email",
+                                style: TextStyle(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
                       ),
                     ),
 
@@ -368,41 +379,117 @@ class _TelaLoginState extends State<TelaLogin> {
     );
   }
 
-  void login(String email, String senha) {
-    // Se chegou aqui, os campos já foram validados e não estão vazios
+  void login(BuildContext context, String email, String senha) async {
+    setState(() => _isLoading = true);
+
+    print("1. O botão foi clicado. Tentando logar com: $email"); // <--- AQUI
+
+    try {
+      print("2. Iniciando requisição no Firebase Auth..."); // <--- AQUI
+
+      UserCredential userCredential = await FirebaseAuth.instance
+          .signInWithEmailAndPassword(email: email, password: senha);
+
+      String uidUsuario = userCredential.user!.uid;
+      print(
+        "3. Auth deu certo! O ID (UID) gerado foi: ${userCredential.user?.uid}",
+      ); // <--- AQUI
+
+      var db = FirebaseFirestore.instance;
+      print(
+        "4. Buscando no Firestore o email: $email na coleção DBSistemaTcc...",
+      ); // <--- AQUI
+
+      DocumentSnapshot docSnapshot = await db
+          .collection('DBSistemaTCC')
+          .doc(uidUsuario)
+          .get();
+
+      print(
+        "5. Firestore respondeu! Encontrou ${docSnapshot.exists ? 1 : 0} documento(s).",
+      ); // <--- AQUI
+
+      if (!mounted) return;
+
+      if (docSnapshot.exists) {
+        var userData = docSnapshot.data() as Map<String, dynamic>;
+        String tipoPerfil = userData['perfil'] ?? 'aluno';
+
+        print(
+          "6. Perfil encontrado: $tipoPerfil. Redirecionando...",
+        ); // <--- AQUI
+
+        if (tipoPerfil == 'aluno') {
+          NavegadorTelas().navegarSemRetorno(context, const TelaAlunoNotas());
+        } else if (tipoPerfil == 'coordenacao') {
+          // ... (suas rotas)
+        } else if (tipoPerfil == 'professor') {
+          NavegadorTelas().navegarSemRetorno(context, const TelaProfessor());
+        } else if (tipoPerfil == 'direcao') {
+          NavegadorTelas().navegarSemRetorno(context, const TelaHome());
+        } else if (tipoPerfil == 'secretaria') {
+          // NavegadorTelas().navegarSemRetorno(context, const TelaBasee());
+        }
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Perfil não encontrado no banco.')),
+        );
+      }
+    } on FirebaseAuthException catch (e) {
+      print("ERRO DO FIREBASE AUTH: ${e.code} - ${e.message}");
+      // ... (sua mensagem de erro)
+    } catch (error) {
+      print("ERRO GERAL INESPERADO: $error");
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
+      print("7. Fim da função login."); // <--- AQUI
+    }
+  }
+
+  // O BuildContext precisa ser recebido por parâmetro
+  void loginVelho2(BuildContext context, String email, String senha) async {
     var db = FirebaseFirestore.instance;
-    final user = <String, dynamic>{'email': email, 'senha': senha};
 
-    db
-        .collection('DBSistemaTcc')
-        .add(user)
-        .then((DocumentReference doc) {
-          ScaffoldMessenger.of(
-            context,
-          ).showSnackBar(SnackBar(content: Text('Login simulado: $email')));
+    try {
+      // 1. Busca no Firestore o documento exato onde email e senha batem
+      QuerySnapshot querySnapshot = await db
+          .collection('DBSistemaTcc')
+          .where('email', isEqualTo: email)
+          .where('senha', isEqualTo: senha)
+          .limit(1) // Otimiza a leitura buscando no máximo 1 resultado
+          .get();
 
-          if (email == 'joao@aluno.com') {
-            NavegadorTelas().navegarSemRetorno(context, TelaAlunoNotas());
-          } else if (email == 'ana@coordenacao.com' && senha == '123456') {
-            NavegadorTelas().navegarSemRetorno(context, TelaHome());
-          } else if (email == 'maria@professor.com' && senha == '123456') {
-            NavegadorTelas().navegarSemRetorno(
-              context,
-              TelaProfessor(),
-            ); // teamplate professer TelaProfessor()
-          } else {
-            ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(content: Text('Credenciais inválidas.')),
-            );
-          }
-        })
-        .catchError((error) {
-          print('Erro: $error');
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('Erro ao conectar com o banco de dados.'),
-            ),
-          );
-        });
+      // 2. Verifica se a query encontrou o usuário no banco
+      if (querySnapshot.docs.isNotEmpty) {
+        // Extrai os dados reais do usuário encontrado
+        var userData = querySnapshot.docs.first.data() as Map<String, dynamic>;
+
+        // 3. Puxa o campo de permissão gravado no Firestore (ex: 'aluno', 'professor')
+        String tipoPerfil = userData['perfil'] ?? 'aluno';
+
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('Login simulado: $email')));
+
+        // 4. Redireciona com base na informação dinâmica do banco
+        if (tipoPerfil == 'aluno') {
+          NavegadorTelas().navegarSemRetorno(context, TelaAlunoNotas());
+        } else if (tipoPerfil == 'coordenacao') {
+          NavegadorTelas().navegarSemRetorno(context, TelaHome());
+        } else if (tipoPerfil == 'professor') {
+          NavegadorTelas().navegarSemRetorno(context, TelaProfessor());
+        }
+      } else {
+        // Nenhum usuário do Firestore correspondeu ao email/senha digitados
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('Credenciais inválidas.')));
+      }
+    } catch (error) {
+      print('Erro: $error');
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Erro ao conectar com o banco de dados.')),
+      );
+    }
   }
 }

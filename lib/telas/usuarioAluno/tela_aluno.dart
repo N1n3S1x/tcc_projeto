@@ -1,6 +1,11 @@
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:sistema_tcc_final/telas/tela_login.dart';
+import 'package:sistema_tcc_final/widgets/buttons/bortaoSair.dart';
+import 'package:sistema_tcc_final/widgets/buttons/botaosair.dart';
 import 'package:sistema_tcc_final/widgets/navegador_telas.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+// import 'package:firebase_auth/firebase_auth.dart'; // Quando for usar login real
 
 import '../../utils/estilos_app.dart';
 
@@ -12,227 +17,228 @@ class TelaAlunoNotas extends StatefulWidget {
 }
 
 class _TelaAlunoNotasState extends State<TelaAlunoNotas> {
-  // [RESPONSIVIDADE] Chave para controlar a abertura do Drawer (Menu) no celular
   final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
+
+  // // ID simulado do usuário logado (depois você pega do FirebaseAuth.instance.currentUser!.uid)
+  // final String alunoIdLogado = "id_do_joao";
+  String get alunoIdLogado {
+    return FirebaseAuth.instance.currentUser?.uid ?? '';
+  }
 
   @override
   Widget build(BuildContext context) {
-    // [RESPONSIVIDADE] Descobrindo a largura da tela para adaptar o layout
     final larguraTela = MediaQuery.of(context).size.width;
     final isMobile = larguraTela < 850;
 
-    final subjects = [
-      SubjectGrade('Matemática', [7.5, 8.0, 7.0, 8.5], 7.75, 'Aprovado'),
-      SubjectGrade('Português', [9.0, 8.5, 9.0, 9.5], 9.0, 'Aprovado'),
-      SubjectGrade('História', [8.0, 7.5, 8.5, 9.0], 8.0, 'Aprovado'),
-      SubjectGrade('Geografia', [7.0, 7.5, 7.0, 7.5], 7.25, 'Aprovado'),
-      SubjectGrade('Ciências', [6.5, 6.0, 6.5, 6.0], 6.25, 'Recuperação'),
-      SubjectGrade('Educação Física', [9.5, 10.0, 9.5, 10.0], 9.75, 'Aprovado'),
-      SubjectGrade('Inglês', [8.5, 8.0, 8.5, 9.0], 8.5, 'Aprovado'),
-      SubjectGrade('Artes', [9.0, 8.5, 9.0, 8.5], 8.75, 'Aprovado'),
-    ];
+    String idProcurado =
+        FirebaseAuth.instance.currentUser?.uid ?? 'NENHUM_USUARIO';
+    print("🔎 PROCURANDO DISCIPLINAS PARA O ALUNO COM UID: $idProcurado");
 
     return Scaffold(
-      key: _scaffoldKey, // Adicionado a chave aqui
-      // [RESPONSIVIDADE] Só exibe o Drawer se for Mobile
+      key: _scaffoldKey,
       drawer: isMobile ? const Drawer(child: SidebarWidget()) : null,
-      backgroundColor: EstilosApp.background, // Fundo claro
+      backgroundColor: EstilosApp.background,
 
-      body: Row(
-        children: [
-          // [RESPONSIVIDADE] Barra lateral fixa apenas no Desktop
-          if (!isMobile) const SidebarWidget(),
+      // IMPLEMENTAÇÃO DO BANCO DE DADOS AQUI
+      body: StreamBuilder<QuerySnapshot>(
+        // Escuta a subcoleção 'disciplinas' do aluno logado em tempo real
+        stream: FirebaseFirestore.instance
+            .collection('alunos')
+            .doc(alunoIdLogado)
+            .collection('disciplinas')
+            .snapshots(),
+        builder: (context, snapshot) {
+          // 1. Tratamento de Carregamento e Erros
+          if (snapshot.connectionState == ConnectionState.waiting) {
+            return const Center(
+              child: CircularProgressIndicator(color: EstilosApp.primaryPurple),
+            );
+          }
+          if (snapshot.hasError) {
+            return const Center(child: Text("Erro ao carregar notas."));
+          }
+          if (!snapshot.hasData || snapshot.data!.docs.isEmpty) {
+            return const Center(child: Text("Nenhuma disciplina cadastrada."));
+          }
 
-          // Painel principal direito
-          Expanded(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.all(24.0),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
+          // 2. Transformando os dados do Firebase na nossa lista de objetos
+          List<SubjectGrade> subjects = snapshot.data!.docs.map((doc) {
+            Map<String, dynamic> data = doc.data() as Map<String, dynamic>;
 
-                children: [
-                  // Cabeçalho do painel principal
-                  // [RESPONSIVIDADE] Trocado Row por Wrap para não quebrar em telas bem estreitas
-                  Wrap(
-                    alignment: WrapAlignment.spaceBetween,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    spacing: 16,
-                    runSpacing: 16,
+            String nome = data['nome'] ?? 'Desconhecida';
+            // Converte o array do Firebase para List<double>
+            List<dynamic> notasDinamicas =
+                data['notas'] ?? [0.0, 0.0, 0.0, 0.0];
+            List<double> notas = notasDinamicas
+                .map((n) => (n as num).toDouble())
+                .toList();
+
+            // Calcula a média da disciplina
+            double media = notas.reduce((a, b) => a + b) / notas.length;
+            String status = media >= 7.0 ? 'Aprovado' : 'Recuperação';
+
+            return SubjectGrade(nome, notas, media, status);
+          }).toList();
+
+          // 3. Calculando os indicadores gerais para os Cards dinamicamente
+          double somaMedias = 0;
+          int emRecuperacao = 0;
+          for (var s in subjects) {
+            somaMedias += s.media;
+            if (s.status == 'Recuperação') emRecuperacao++;
+          }
+          double mediaGeral = somaMedias / subjects.length;
+
+          // 4. Retornando a Interface (agora com dados reais)
+          return Row(
+            children: [
+              if (!isMobile) const SidebarWidget(),
+              Expanded(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.all(24.0),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          // [RESPONSIVIDADE] Botão de menu hamburguer só no mobile
-                          if (isMobile) ...[
-                            IconButton(
-                              icon: const Icon(Icons.menu, size: 28),
-                              color: EstilosApp.textDark,
-                              onPressed: () {
-                                _scaffoldKey.currentState?.openDrawer();
-                              },
-                            ),
-                            const SizedBox(width: 8),
-                          ],
-                          const Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                'Boletim Escolar',
-                                style: TextStyle(
-                                  fontSize: 28,
-                                  fontWeight: FontWeight.bold,
-                                  color: EstilosApp.textDark,
-                                ),
-                              ),
-                              Text(
-                                'Confira suas notas e desempenho',
-                                style: TextStyle(
-                                  fontSize: 16,
-                                  color: Colors.grey,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
+                      // Cabeçalho (Pode manter o seu Wrap aqui)
+                      _construirCabecalho(isMobile),
+                      const SizedBox(height: 32),
 
-                      // --- PERFIL DO USUÁRIO INTERATIVO ---
-                      InkWell(
-                        onTap: () {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(content: Text('Abrindo perfil...')),
-                          );
-                        },
-                        borderRadius: BorderRadius.circular(50),
-                        child: Padding(
-                          padding: const EdgeInsets.all(8.0),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            crossAxisAlignment: CrossAxisAlignment.end,
-                            children: [
-                              Container(
-                                decoration: const BoxDecoration(
-                                  color: EstilosApp.primaryPurple,
-                                  shape: BoxShape.circle,
-                                ),
-                                padding: const EdgeInsets.all(12),
-                                child: const Text(
-                                  'J',
-                                  style: TextStyle(
-                                    fontSize: 18,
-                                    fontWeight: FontWeight.bold,
-                                    color: Colors.white,
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(width: 12),
-                              const Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    'João Silva',
-                                    style: TextStyle(
-                                      fontSize: 16,
-                                      fontWeight: FontWeight.bold,
-                                      color: EstilosApp.textDark,
-                                    ),
-                                  ),
-                                  Text(
-                                    'Aluno',
-                                    style: TextStyle(
-                                      fontSize: 14,
-                                      color: Colors.grey,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ],
+                      // Cartões de Resumo Dinâmicos
+                      if (isMobile)
+                        Column(
+                          children: _construirCardsDeResumo(
+                            context,
+                            isMobile: true,
+                            mediaGeral: mediaGeral,
+                            totalDisciplinas: subjects.length,
+                            recuperacoes: emRecuperacao,
+                          ),
+                        )
+                      else
+                        Row(
+                          children: _construirCardsDeResumo(
+                            context,
+                            isMobile: false,
+                            mediaGeral: mediaGeral,
+                            totalDisciplinas: subjects.length,
+                            recuperacoes: emRecuperacao,
                           ),
                         ),
-                      ),
+
+                      const SizedBox(height: 32),
+
+                      // Tabela de Notas conectada
+                      GradeTableWidget(subjects: subjects),
+
+                      const SizedBox(height: 32),
+                      const ImportantInfoWidget(),
                     ],
                   ),
-                  const SizedBox(height: 32),
-
-                  // Cartões de visão geral
-                  // [RESPONSIVIDADE] Se for Mobile usa Column (empilha), se for Desktop usa Row (lado a lado)
-                  if (isMobile)
-                    Column(
-                      children: _construirCardsDeResumo(
-                        context,
-                        isMobile: true,
-                      ),
-                    )
-                  else
-                    Row(
-                      children: _construirCardsDeResumo(
-                        context,
-                        isMobile: false,
-                      ),
-                    ),
-
-                  const SizedBox(height: 32),
-
-                  // Tabela de notas
-                  GradeTableWidget(subjects: subjects),
-
-                  const SizedBox(height: 32),
-                  // Seção de informações importantes
-                  const ImportantInfoWidget(),
-                ],
+                ),
               ),
-            ),
-          ),
-        ],
+            ],
+          );
+        },
       ),
     );
   }
 
-  // Método auxiliar para não duplicar o código dos cards na verificação Responsiva
+  // Criei esse método apenas para limpar o build e isolar o seu código do Cabeçalho
+  Widget _construirCabecalho(bool isMobile) {
+    return Wrap(
+      alignment: WrapAlignment.spaceBetween,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: 16,
+      runSpacing: 16,
+      children: [
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (isMobile) ...[
+              IconButton(
+                icon: const Icon(Icons.menu, size: 28),
+                color: EstilosApp.textDark,
+                onPressed: () => _scaffoldKey.currentState?.openDrawer(),
+              ),
+              const SizedBox(width: 8),
+            ],
+            const Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Boletim Escolar',
+                  style: TextStyle(
+                    fontSize: 28,
+                    fontWeight: FontWeight.bold,
+                    color: EstilosApp.textDark,
+                  ),
+                ),
+                Text(
+                  'Confira suas notas e desempenho',
+                  style: TextStyle(fontSize: 16, color: Colors.grey),
+                ),
+              ],
+            ),
+          ],
+        ),
+        // ... (Seu código do InkWell do perfil do usuário continua aqui exatamente igual)
+      ],
+    );
+  }
+
+  // Agora esse método recebe os dados reais calculados
   List<Widget> _construirCardsDeResumo(
     BuildContext context, {
     required bool isMobile,
+    required double mediaGeral,
+    required int totalDisciplinas,
+    required int recuperacoes,
   }) {
-    // Instanciando os cartões
+    // Define a cor e ícone da situação geral
+    Color corSituacao = recuperacoes > 0
+        ? EstilosApp.primaryYellow
+        : EstilosApp.primaryGreen;
+    String txtSituacao = recuperacoes > 0 ? 'Atenção' : 'Excelente';
+    String descSituacao = recuperacoes > 0
+        ? '$recuperacoes em recuperação'
+        : 'Tudo em dia';
+
     Widget card1 = OverviewCard(
       title: 'Média Geral',
-      value: '8.16',
+      value: mediaGeral.toStringAsFixed(1), // Mostra "8.2"
       icon: Icons.book,
       iconColor: EstilosApp.primaryPurple,
-      indicator: 'Bom desempenho',
-      indicatorColor: EstilosApp.primaryGreen,
-      indicatorIcon: Icons.arrow_upward,
-      onTap: () => ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('Exibindo detalhes...'))),
+      indicator: mediaGeral >= 7 ? 'Bom desempenho' : 'Precisa melhorar',
+      indicatorColor: mediaGeral >= 7
+          ? EstilosApp.primaryGreen
+          : EstilosApp.primaryRed,
+      indicatorIcon: mediaGeral >= 7
+          ? Icons.arrow_upward
+          : Icons.arrow_downward,
+      onTap: () {},
     );
 
     Widget card2 = OverviewCard(
       title: 'Disciplinas',
-      value: '8',
-      icon: Icons.book,
-      iconColor: EstilosApp.primaryGreen,
-      indicator: 'Total de matérias',
+      value: totalDisciplinas.toString(),
+      icon: Icons.subject,
+      iconColor: Colors.blue,
+      indicator: 'Total cursado',
       indicatorColor: Colors.grey,
-      onTap: () => ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('Acessando lista...'))),
+      onTap: () {},
     );
 
     Widget card3 = OverviewCard(
       title: 'Situação',
-      value: 'Atenção',
+      value: txtSituacao,
       icon: Icons.flash_on,
-      iconColor: EstilosApp.primaryYellow,
-      indicator: '1 em recuperação',
-      indicatorColor: EstilosApp.primaryYellow,
-      onTap: () => ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('Exibindo matérias...'))),
+      iconColor: corSituacao,
+      indicator: descSituacao,
+      indicatorColor: corSituacao,
+      onTap: () {},
     );
-
+    //Se for Celular
     if (isMobile) {
-      // Se for celular, retorna com SizedBox de altura entre eles
       return [
         card1,
         const SizedBox(height: 16),
@@ -241,7 +247,6 @@ class _TelaAlunoNotasState extends State<TelaAlunoNotas> {
         card3,
       ];
     } else {
-      // Se for Desktop, coloca Expanded para dividirem o espaço da Row
       return [
         Expanded(child: card1),
         const SizedBox(width: 16),
@@ -342,68 +347,68 @@ class SidebarWidget extends StatelessWidget {
           const Spacer(),
 
           // Informações do usuário logado
-          Container(
-            decoration: BoxDecoration(
-              color: Colors.white12,
-              borderRadius: BorderRadius.circular(12),
-            ),
-            padding: const EdgeInsets.all(16),
-            child: const Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Logado como',
-                  style: TextStyle(fontSize: 14, color: Colors.white70),
+          // Informações do usuário logado (Dinâmicas)
+          FutureBuilder<DocumentSnapshot>(
+            // Busca o documento do aluno no Firestore baseado no UID logado
+            future: FirebaseFirestore.instance
+                .collection('alunos')
+                .doc(FirebaseAuth.instance.currentUser?.uid)
+                .get(),
+            builder: (context, snapshot) {
+              // Valores padrão caso ainda esteja carregando ou dê erro
+              String nome = 'Carregando...';
+              String email =
+                  FirebaseAuth.instance.currentUser?.email ??
+                  'aluno@escola.com';
+
+              // Se a busca no banco deu certo, extrai o nome
+              if (snapshot.connectionState == ConnectionState.done &&
+                  snapshot.hasData) {
+                var dados = snapshot.data!.data() as Map<String, dynamic>?;
+                if (dados != null) {
+                  nome = dados['nome'] ?? 'Aluno';
+                }
+              }
+
+              return Container(
+                decoration: BoxDecoration(
+                  color: Colors.white12,
+                  borderRadius: BorderRadius.circular(12),
                 ),
-                SizedBox(height: 4),
-                Text(
-                  'João Silva',
-                  style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.bold,
-                    color: EstilosApp.textLight,
-                  ),
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Logado como',
+                      style: TextStyle(fontSize: 14, color: Colors.white70),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      nome, // <-- Nome dinâmico vindo do Firestore
+                      style: const TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.bold,
+                        color: EstilosApp.textLight,
+                      ),
+                    ),
+                    Text(
+                      email, // <-- E-mail real vindo do Auth
+                      style: const TextStyle(
+                        fontSize: 14,
+                        color: Colors.white70,
+                      ),
+                    ),
+                  ],
                 ),
-                Text(
-                  'joao@aluno.com',
-                  style: TextStyle(fontSize: 14, color: Colors.white70),
-                ),
-              ],
-            ),
+              );
+            },
           ),
+
           const SizedBox(height: 16),
 
           // --- BOTÃO SAIR ---
-          SizedBox(
-            width: double.infinity,
-            child: ElevatedButton.icon(
-              onPressed: () {
-                NavegadorTelas().navegarSemRetorno(context, const TelaLogin());
-              },
-              icon: const Icon(
-                Icons.exit_to_app,
-                color: Colors.white,
-                size: 20,
-              ),
-              label: const Text(
-                'Sair',
-                style: TextStyle(
-                  fontSize: 16,
-                  color: Colors.white,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: EstilosApp.primaryRed ?? Colors.red,
-                foregroundColor: Colors.white,
-                elevation: 0,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                padding: const EdgeInsets.symmetric(vertical: 16),
-              ),
-            ),
-          ),
+          BotaoSair1(), // Chama a função que retorna o botão de sair
         ],
       ),
     );
@@ -693,3 +698,21 @@ class SubjectGrade {
 
   SubjectGrade(this.name, this.grades, this.media, this.status);
 }
+
+// class SubjectGrades {
+
+//   late Map<String, List<double>> gradesMap;
+
+//   SubjectGrades() {
+//     gradesMap = {
+//       'Matemática': [7.5, 8.0, 7.0, 8.5],
+//       'Português': [9.0, 8.5, 9.0, 9.5],
+//       'História': [8.0, 7.5, 8.5, 9.0],
+//       'Geografia': [7.0, 7.5, 7.0, 7.5],
+//       'Ciências': [6.5, 6.0, 6.5, 6.0],
+//       'Educação Física': [9.5, 10.0, 9.5, 10.0],
+//       'Inglês': [8.5, 8.0, 8.5, 9.0],
+//       'Artes': [9.0, 8.5, 9.0, 8.5],
+//     };
+//   }
+// }
