@@ -56,6 +56,7 @@ class TelaTesteFirebase extends StatelessWidget {
               notas: [8.0, 9.0, 8.5, 7.5],
               faltas: 5,
               idAuth: uid,
+              turma: "Turma de Teste",
               renda: 1500.0,
               riscoEvasao: 0.1, // Dados do seu Fuzzy ARTMAP
             );

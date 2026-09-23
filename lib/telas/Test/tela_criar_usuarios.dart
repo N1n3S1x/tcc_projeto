@@ -109,6 +109,7 @@ class _TelaCriarUsuariosState extends State<TelaCriarUsuarios> {
               frequencia: 92.5,
               renda: 1500.0,
               riscoEvasao: 0.1,
+              turma: 'Turma A',
             ),
           );
 

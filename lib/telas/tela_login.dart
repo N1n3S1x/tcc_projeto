@@ -7,6 +7,7 @@ import 'package:sistema_tcc_final/telas/reserva/tela_basee.dart';
 import 'package:sistema_tcc_final/telas/usuarioAluno/tela_aluno.dart';
 import 'package:sistema_tcc_final/telas/usuarioProfessor/tela_Professor.dart';
 import 'package:sistema_tcc_final/telas/usuarioProfessor/tela_Professor_reserva1.dart';
+import 'package:sistema_tcc_final/telas/usuarioScretaria/tela_secretaria.dart';
 // Certifique-se de que os caminhos para seus widgets antigos estão corretos
 import '../widgets/navegador_telas.dart';
 import '../widgets/buttons/social_buttons.dart';
@@ -428,7 +429,10 @@ class _TelaLoginState extends State<TelaLogin> {
         } else if (tipoPerfil == 'direcao') {
           NavegadorTelas().navegarSemRetorno(context, const TelaHome());
         } else if (tipoPerfil == 'secretaria') {
-          // NavegadorTelas().navegarSemRetorno(context, const TelaBasee());
+          NavegadorTelas().navegarSemRetorno(
+            context,
+            const TelaSecretariaPrincipal(),
+          );
         }
       } else {
         ScaffoldMessenger.of(context).showSnackBar(

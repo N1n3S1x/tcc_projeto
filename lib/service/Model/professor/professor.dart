@@ -6,27 +6,19 @@ class Professor extends Funcionario {
   Map<String, List<String>> horariosPorTurma;
 
   Professor({
-    required String idAuth,
-    required String nome,
-    required String email,
-    required int matricula,
-    String? telefone,
-    double? salario,
+    required super.idAuth,
+    required super.nome,
+    required super.email,
+    required super.matricula,
+    super.telefone,
+    super.salario = null,
     List<String>? disciplinas,
     List<String>? turmas,
     Map<String, List<String>>? horariosPorTurma,
   }) : disciplinas = disciplinas ?? [],
        turmas = turmas ?? [],
        horariosPorTurma = horariosPorTurma ?? {},
-       super(
-         idAuth: idAuth,
-         nome: nome,
-         email: email,
-         cargo: 'Professor', // O cargo é fixo nesta classe
-         matricula: matricula,
-         salario: salario,
-         telefone: telefone,
-       );
+       super(cargo: 'Professor');
 
   // =========================================================================
   // INTEGRAÇÃO FIREBASE

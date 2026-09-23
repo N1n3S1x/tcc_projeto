@@ -8,6 +8,7 @@ class Aluno extends Usuario {
   // Informações Imutáveis
   final int _matricula;
   final String _nomeCompleto;
+  String turma;
 
   // Informações Mutáveis
   String? _telefone;
@@ -27,6 +28,7 @@ class Aluno extends Usuario {
     required String email,
     required double frequencia,
     required double renda,
+    required String turma,
     double? riscoEvasao,
     String? telefone,
     List<double>? notas,
@@ -39,6 +41,7 @@ class Aluno extends Usuario {
        _riscoEvasao = riscoEvasao,
        _notas = notas ?? [], // Se não passar notas, inicia vazia
        _faltas = faltas ?? 0,
+       turma = turma,
        super(id: idAuth, nome: nomeCompleto, email: email);
 
   // --- 3. Getters (Para Leitura no resto do App) ---
@@ -50,6 +53,7 @@ class Aluno extends Usuario {
   double get getFrequencia => _frequencia;
   double get getRenda => _renda;
   double get getRiscoEvasao => _riscoEvasao ?? 0.0;
+  String get getTurma => turma;
 
   // Getter Calculado: Calcula a média das notas
   double get media {
@@ -70,6 +74,24 @@ class Aluno extends Usuario {
   }
 
   // --- 4. Setters (Para Modificação Controlada) ---
+
+  set renda(double novaRenda) {
+    if (novaRenda >= 0.0) {
+      _renda = novaRenda;
+    } else {
+      throw ArgumentError("Renda inválida. Deve ser maior ou igual a 0.");
+    }
+  }
+
+  set riscoEvasao(double? novoRisco) {
+    if (novoRisco == null || (novoRisco >= 0.0 && novoRisco <= 100.0)) {
+      _riscoEvasao = novoRisco;
+    } else {
+      throw ArgumentError(
+        "Risco de evasão inválido. Deve estar entre 0 e 100.",
+      );
+    }
+  }
 
   set frequencia(double novaFrequencia) {
     if (novaFrequencia >= 0.0 && novaFrequencia <= 100.0) {
@@ -122,6 +144,7 @@ class Aluno extends Usuario {
       'frequencia': _frequencia,
       'renda': _renda,
       'riscoEvasao': _riscoEvasao,
+      'turma': turma,
     };
   }
 
@@ -133,6 +156,7 @@ class Aluno extends Usuario {
       nomeCompleto: map['nome'] ?? 'Sem Nome',
       email: map['email'] ?? '',
       telefone: map['telefone'],
+      turma: map['turma'] ?? 'Sem Turma',
       frequencia: (map['frequencia'] ?? 0.0).toDouble(),
       renda: (map['renda'] ?? 0.0).toDouble(),
       riscoEvasao: map['riscoEvasao']?.toDouble(),

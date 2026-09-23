@@ -1,10 +1,10 @@
-// ============================================================================
-// SERVIÇO DE AUTENTICAÇÃO (Responsável apenas por criar a conta e logar)
-// ============================================================================
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 import 'package:sistema_tcc_final/service/Model/DataBase/bancoDados.dart';
 
+// ============================================================================
+// SERVIÇO DE AUTENTICAÇÃO (Responsável apenas por criar a conta e logar)
+// ============================================================================
 class AuthService {
   final FirebaseAuth _auth = FirebaseAuth.instance;
   final BancoDados _db = BancoDados();

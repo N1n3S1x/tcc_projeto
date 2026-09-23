@@ -1,5 +1,4 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 import 'package:sistema_tcc_final/service/Model/aluno/aluno.dart';
 import 'package:sistema_tcc_final/service/Model/professor/professor.dart';
@@ -130,6 +129,7 @@ class BancoDados {
 
           renda: (data['renda'] ?? 0.0).toDouble(),
           riscoEvasao: data['riscoEvasao']?.toDouble(),
+          turma: data['turma'] ?? 'Sem Turma',
         );
       }
     } catch (e) {
