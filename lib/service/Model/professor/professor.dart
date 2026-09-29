@@ -18,7 +18,7 @@ class Professor extends Funcionario {
   }) : disciplinas = disciplinas ?? [],
        turmas = turmas ?? [],
        horariosPorTurma = horariosPorTurma ?? {},
-       super(cargo: 'Professor');
+       super(perfil: 'Professor');
 
   // =========================================================================
   // INTEGRAÇÃO FIREBASE

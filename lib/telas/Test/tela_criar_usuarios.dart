@@ -150,7 +150,7 @@ class _TelaCriarUsuariosState extends State<TelaCriarUsuarios> {
               email: u['email'] as String,
               telefone: '(00) 0000-0000',
               matricula: 1, // Matrícula fictícia para teste
-              cargo: u['perfil'] == 'direcao' ? 'Diretor' : 'Secretário',
+              perfil: u['perfil'] == 'direcao' ? 'Diretor' : 'Secretário',
               salario: null,
               idAuth: uid,
             ),

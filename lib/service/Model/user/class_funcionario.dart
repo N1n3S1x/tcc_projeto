@@ -2,7 +2,7 @@ import 'package:sistema_tcc_final/service/Model/user/class_usuario.dart';
 
 class Funcionario extends Usuario {
   double? salario;
-  String cargo;
+
   String? telefone;
   int matricula;
 
@@ -10,11 +10,16 @@ class Funcionario extends Usuario {
     required String idAuth, // Obriga a usar o UID do Firebase
     required String nome,
     required String email,
-    required this.cargo,
+    required String? perfil,
     required this.matricula,
     this.salario = 0.0,
     this.telefone,
-  }) : super(id: idAuth, nome: nome, email: email);
+  }) : super(
+         id: idAuth,
+         nome: nome,
+         email: email,
+         perfil: perfil ?? 'Funcionário',
+       );
 
   // =========================================================================
   // INTEGRAÇÃO FIREBASE
@@ -24,7 +29,7 @@ class Funcionario extends Usuario {
     return {
       'nome': nome,
       'email': email,
-      'cargo': cargo,
+      'perfil': perfil,
       'salario': salario,
       'telefone': telefone,
       'matricula': matricula,
@@ -36,7 +41,7 @@ class Funcionario extends Usuario {
       idAuth: documentId,
       nome: map['nome'] ?? 'Sem Nome',
       email: map['email'] ?? '',
-      cargo: map['cargo'] ?? 'Funcionário',
+      perfil: map['perfil'] ?? 'Funcionário',
       // Conversão segura caso o Firebase devolva uma String ou um Int
       matricula: map['matricula'] is int
           ? map['matricula']
@@ -52,7 +57,7 @@ class Funcionario extends Usuario {
     print('ID Auth: $id');
     print('Nome: $nome | Matrícula: $matricula');
     print('Email: $email');
-    print('Cargo: $cargo');
+    print('Perfil: $perfil');
     print('Salário: R\$ ${salario?.toStringAsFixed(2) ?? "0.00"}');
     print('=======================================');
   }

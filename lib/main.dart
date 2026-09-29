@@ -12,18 +12,14 @@ import 'package:sistema_tcc_final/telas/Test/tela_teste_firebase.dart';
 import 'firebase_options.dart';
 import 'telas/tela_login.dart';
 
-void main() async {
-  WidgetsFlutterBinding.ensureInitialized();
-  // TODO:[1] Envolver a inicialização do app em um runZonedGuarded para
-  // capturar erros de forma mais robusta e detalhada, especialmente durante
-  // a inicialização do Firebase.
-
-  // Usaremos um try-catch para capturar qualquer erro na inicialização
+// O 'async' foi removido daqui, pois a função principal do runZonedGuarded já lida com o assincronismo interno.
+void main() {
+  // Usaremos um runZonedGuarded para capturar erros de forma mais robusta e detalhada
   runZonedGuarded<Future<void>>(
     () async {
       print("--- DEBUG: Ponto de Controle 1 -> main() iniciado.");
 
-      // Inicialização padrão do Flutter e Firebase
+      // A inicialização padrão do Flutter DEVE estar APENAS aqui dentro!
       WidgetsFlutterBinding.ensureInitialized();
       print("--- DEBUG: Ponto de Controle 2 -> Bindings inicializados.");
 
@@ -52,15 +48,17 @@ class MyApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
+      debugShowCheckedModeBanner: false,
       //  TODO:[2] Delegates de localização para definir a linguagem do app de
       //  acordo com a localização do dispositivo
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
-      supportedLocales: <Locale>[Locale('pt', 'BR'), Locale('en', 'US')],
+
+      // Adicionado 'const' para otimização de memória
+      supportedLocales: const <Locale>[Locale('pt', 'BR'), Locale('en', 'US')],
 
       //  TODO:[3] Titulo Sistema TCC
       title: 'Sistema TCC',
-      home:
-          TelaLogin(), // TODO:[4] Tela de login como tela inicial do app (Caso queira testar a tela de testes do Firebase, altere para TelaTesteFirebase())
+      home: const TelaLogin(), // Adicionado 'const' para melhorar a performance
     );
   }
 }

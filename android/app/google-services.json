@@ -12,7 +12,12 @@
           "package_name": "com.example.sistema_tcc_1"
         }
       },
-      "oauth_client": [],
+      "oauth_client": [
+        {
+          "client_id": "703262084009-jcfoencn24cq2pnevrct1aved7r1jiq9.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
       "api_key": [
         {
           "current_key": "AIzaSyBUbfSw28rPiv8Fe-zeFXlojFfKPVxapew"
@@ -20,7 +25,12 @@
       ],
       "services": {
         "appinvite_service": {
-          "other_platform_oauth_client": []
+          "other_platform_oauth_client": [
+            {
+              "client_id": "703262084009-jcfoencn24cq2pnevrct1aved7r1jiq9.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
         }
       }
     }

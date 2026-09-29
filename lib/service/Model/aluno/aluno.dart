@@ -8,7 +8,7 @@ class Aluno extends Usuario {
   // Informações Imutáveis
   final int _matricula;
   final String _nomeCompleto;
-  String turma;
+  final String turma;
 
   // Informações Mutáveis
   String? _telefone;
@@ -28,7 +28,7 @@ class Aluno extends Usuario {
     required String email,
     required double frequencia,
     required double renda,
-    required String turma,
+    required this.turma,
     double? riscoEvasao,
     String? telefone,
     List<double>? notas,
@@ -41,8 +41,7 @@ class Aluno extends Usuario {
        _riscoEvasao = riscoEvasao,
        _notas = notas ?? [], // Se não passar notas, inicia vazia
        _faltas = faltas ?? 0,
-       turma = turma,
-       super(id: idAuth, nome: nomeCompleto, email: email);
+       super(id: idAuth, nome: nomeCompleto, email: email, perfil: 'Aluno');
 
   // --- 3. Getters (Para Leitura no resto do App) ---
   int get getMatricula => _matricula;
@@ -164,6 +163,8 @@ class Aluno extends Usuario {
       faltas: map['faltas'] ?? 0,
     );
   }
+
+  get notas => _notas;
 
   // --- Exibição ---
   void exibirDetalhes() {

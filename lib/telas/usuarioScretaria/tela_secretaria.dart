@@ -1,16 +1,19 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
-import 'package:sistema_tcc_final/telas/tela_login.dart';
-import 'package:sistema_tcc_final/telas/usuarioScretaria/secretariaServices.dart';
 
 // AJUSTE ESTES IMPORTS CONFORME O SEU PROJETO
+import 'package:sistema_tcc_final/service/Model/secretaria/secretaria.dart';
+import 'package:sistema_tcc_final/telas/tela_login.dart';
+import 'package:sistema_tcc_final/telas/usuarioScretaria/secretariaServices.dart';
 import 'package:sistema_tcc_final/utils/estilos_app.dart';
 import 'package:sistema_tcc_final/widgets/buttons/bortaoSair.dart';
 import 'package:sistema_tcc_final/widgets/navegador_telas.dart';
 
+String colecaoFuncionarios = 'funcionarios';
+
 // ============================================================================
-// ESTRUTURA PRINCIPAL DA SECRETARIA (Com Menu Lateral / Sidebar)
+// 1. ESTRUTURA PRINCIPAL (Com StreamBuilder)
 // ============================================================================
 class TelaSecretariaPrincipal extends StatefulWidget {
   const TelaSecretariaPrincipal({super.key});
@@ -23,25 +26,24 @@ class TelaSecretariaPrincipal extends StatefulWidget {
 class _TelaSecretariaPrincipalState extends State<TelaSecretariaPrincipal> {
   final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
 
+  // OBTÉM O UID LOGADO AUTOMATICAMENTE
+  final String _uidLogado = FirebaseAuth.instance.currentUser!.uid;
+
   int _abaSelecionada = 0;
   bool _isSidebarExpanded = true;
 
-  String _getActiveSection() {
+  // Roteia para a tela correta da Secretaria
+  Widget _getTelaAtual() {
     switch (_abaSelecionada) {
       case 0:
-        return 'matriculas';
+        return const TelaSecretaria(activeSection: 'matriculas');
       case 1:
-        return 'documentos-alunos';
+        return const TelaSecretaria(activeSection: 'documentos-alunos');
       case 2:
-        return 'documentos-professores';
+        return const TelaSecretaria(activeSection: 'documentos-professores');
       default:
-        return 'matriculas';
+        return const SizedBox.shrink();
     }
-  }
-
-  Widget _getTelaAtual() {
-    String secao = _getActiveSection();
-    return TelaSecretaria(activeSection: secao);
   }
 
   @override
@@ -49,30 +51,89 @@ class _TelaSecretariaPrincipalState extends State<TelaSecretariaPrincipal> {
     final larguraTela = MediaQuery.of(context).size.width;
     final bool isDesktop = larguraTela > 800;
 
-    return Scaffold(
-      key: _scaffoldKey,
-      backgroundColor: EstilosApp.background,
-      drawer: isDesktop
-          ? null
-          : Drawer(child: _construirSidebar(isMobile: true)),
-      body: Row(
-        children: [
-          if (isDesktop) _construirSidebar(isMobile: false),
-          Expanded(
-            child: Column(
-              children: [
-                _construirTopBar(isDesktop: isDesktop),
-                Expanded(child: _getTelaAtual()),
-              ],
+    // STREAM BUILDER: Escuta o perfil da secretaria em tempo real
+    return StreamBuilder<DocumentSnapshot>(
+      stream: FirebaseFirestore.instance
+          .collection(colecaoFuncionarios)
+          .doc(_uidLogado)
+          .snapshots(),
+      builder: (context, snapshot) {
+        if (snapshot.connectionState == ConnectionState.waiting) {
+          return const Scaffold(
+            backgroundColor: EstilosApp.background,
+            body: Center(
+              child: CircularProgressIndicator(color: EstilosApp.primary),
             ),
+          );
+        }
+
+        if (!snapshot.hasData || !snapshot.data!.exists) {
+          return const Scaffold(
+            body: Center(
+              child: Text("Erro: Perfil da secretaria não encontrado."),
+            ),
+          );
+        }
+
+        Secretaria secretariaLogada;
+        try {
+          final data = snapshot.data!.data() as Map<String, dynamic>?;
+
+          if (data == null) {
+            return const Scaffold(
+              body: Center(child: Text("Documento vazio no Firestore.")),
+            );
+          }
+
+          secretariaLogada = Secretaria.fromMap(data, snapshot.data!.id);
+        } catch (e) {
+          return Scaffold(
+            body: Center(
+              child: Text(
+                "Erro no Model Secretaria.fromMap:\n$e",
+                style: const TextStyle(color: Colors.red, fontSize: 16),
+                textAlign: TextAlign.center,
+              ),
+            ),
+          );
+        }
+
+        return Scaffold(
+          key: _scaffoldKey,
+          backgroundColor: EstilosApp.background,
+          drawer: isDesktop
+              ? null
+              : Drawer(
+                  child: _construirSidebar(
+                    isMobile: true,
+                    sec: secretariaLogada,
+                  ),
+                ),
+          body: Row(
+            children: [
+              if (isDesktop)
+                _construirSidebar(isMobile: false, sec: secretariaLogada),
+              Expanded(
+                child: Column(
+                  children: [
+                    _construirTopBar(
+                      isDesktop: isDesktop,
+                      sec: secretariaLogada,
+                    ),
+                    Expanded(child: _getTelaAtual()),
+                  ],
+                ),
+              ),
+            ],
           ),
-        ],
-      ),
+        );
+      },
     );
   }
 
-  // --- MENU LATERAL (SIDEBAR) ---
-  Widget _construirSidebar({required bool isMobile}) {
+  // --- WIDGETS DA ESTRUTURA PRINCIPAL ---
+
+  Widget _construirSidebar({required bool isMobile, required Secretaria sec}) {
     final bool expandido = isMobile ? true : _isSidebarExpanded;
 
     return AnimatedContainer(
@@ -159,8 +220,8 @@ class _TelaSecretariaPrincipalState extends State<TelaSecretariaPrincipal> {
               scrollDirection: Axis.horizontal,
               physics: const NeverScrollableScrollPhysics(),
               child: expandido
-                  ? _infoUsuarioExpandida()
-                  : _infoUsuarioRecolhida(),
+                  ? _infoUsuarioExpandida(sec)
+                  : _infoUsuarioRecolhida(sec),
             ),
           ),
         ],
@@ -190,6 +251,7 @@ class _TelaSecretariaPrincipalState extends State<TelaSecretariaPrincipal> {
               if (isMobile) Navigator.pop(context);
             },
             borderRadius: BorderRadius.circular(8),
+            hoverColor: EstilosApp.primary.withAlpha(128),
             child: Padding(
               padding: const EdgeInsets.symmetric(
                 horizontal: 16.0,
@@ -222,7 +284,7 @@ class _TelaSecretariaPrincipalState extends State<TelaSecretariaPrincipal> {
     );
   }
 
-  Widget _infoUsuarioExpandida() {
+  Widget _infoUsuarioExpandida(Secretaria sec) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -231,9 +293,16 @@ class _TelaSecretariaPrincipalState extends State<TelaSecretariaPrincipal> {
           style: TextStyle(color: Colors.white54, fontSize: 12),
         ),
         const SizedBox(height: 4),
-        const Text(
-          "Secretaria",
-          style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+        Text(
+          sec.nome ?? 'Nome não disponível',
+          style: const TextStyle(
+            color: Colors.white,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+        Text(
+          sec.email ?? 'Email não disponível',
+          style: const TextStyle(color: Colors.white70, fontSize: 13),
         ),
         const SizedBox(height: 16),
         SizedBox(width: 228, child: BotaoSair1()),
@@ -241,15 +310,18 @@ class _TelaSecretariaPrincipalState extends State<TelaSecretariaPrincipal> {
     );
   }
 
-  Widget _infoUsuarioRecolhida() {
+  Widget _infoUsuarioRecolhida(Secretaria sec) {
     return Column(
       children: [
-        const CircleAvatar(
+        CircleAvatar(
           backgroundColor: EstilosApp.primary,
           radius: 18,
           child: Text(
-            "S",
-            style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+            sec.nome?.isNotEmpty == true ? sec.nome![0].toUpperCase() : "S",
+            style: const TextStyle(
+              color: Colors.white,
+              fontWeight: FontWeight.bold,
+            ),
           ),
         ),
         const SizedBox(height: 16),
@@ -263,13 +335,7 @@ class _TelaSecretariaPrincipalState extends State<TelaSecretariaPrincipal> {
     );
   }
 
-  Widget _construirTopBar({required bool isDesktop}) {
-    String tituloAtual = [
-      "Gestão de Matrículas",
-      "Documentos de Alunos",
-      "Documentos de Professores",
-    ][_abaSelecionada];
-
+  Widget _construirTopBar({required bool isDesktop, required Secretaria sec}) {
     return Container(
       height: 70,
       padding: const EdgeInsets.symmetric(horizontal: 24),
@@ -302,18 +368,49 @@ class _TelaSecretariaPrincipalState extends State<TelaSecretariaPrincipal> {
             ),
           ),
           Text(
-            tituloAtual,
+            [
+              "Gestão de Matrículas",
+              "Documentos de Alunos",
+              "Documentos de Professores",
+            ][_abaSelecionada],
             style: const TextStyle(
               fontSize: 20,
               fontWeight: FontWeight.bold,
               color: EstilosApp.textDark,
             ),
           ),
-          const Row(
+          Row(
             children: [
+              if (isDesktop)
+                Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Text(
+                      sec.nome ?? 'Secretaria',
+                      style: const TextStyle(
+                        fontWeight: FontWeight.bold,
+                        color: EstilosApp.textDark,
+                      ),
+                    ),
+                    const Text(
+                      "Administração",
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: EstilosApp.textLight,
+                      ),
+                    ),
+                  ],
+                ),
+              if (isDesktop) const SizedBox(width: 12),
               CircleAvatar(
                 backgroundColor: EstilosApp.primary,
-                child: Text("S", style: TextStyle(color: Colors.white)),
+                child: Text(
+                  sec.nome?.isNotEmpty == true
+                      ? sec.nome![0].toUpperCase()
+                      : "S",
+                  style: const TextStyle(color: Colors.white),
+                ),
               ),
             ],
           ),
@@ -324,11 +421,10 @@ class _TelaSecretariaPrincipalState extends State<TelaSecretariaPrincipal> {
 }
 
 // ============================================================================
-// TELA DINÂMICA DA SECRETARIA (Com integração Firestore)
+// 2. TELA DINÂMICA DA SECRETARIA
 // ============================================================================
 class TelaSecretaria extends StatefulWidget {
   final String activeSection;
-
   const TelaSecretaria({super.key, required this.activeSection});
 
   @override
@@ -337,6 +433,9 @@ class TelaSecretaria extends StatefulWidget {
 
 class _TelaSecretariaState extends State<TelaSecretaria> {
   final SecretariaServices _secretariaService = SecretariaServices();
+
+  // A CHAVE GLOBAL AGORA ESTÁ NO SÍTIO CERTO
+  final _formKey = GlobalKey<FormState>();
 
   final TextEditingController _studentNameController = TextEditingController();
   final TextEditingController _studentCPFController = TextEditingController();
@@ -378,14 +477,62 @@ class _TelaSecretariaState extends State<TelaSecretaria> {
     super.dispose();
   }
 
+  Future<void> _selecionarData(BuildContext context) async {
+    final DateTime? dataSelecionada = await showDatePicker(
+      context: context,
+      initialDate: DateTime.now().subtract(
+        const Duration(days: 365 * 6),
+      ), // Inicia há 6 anos atrás (idade escolar típica)
+      firstDate: DateTime(1900), // Data mínima
+      lastDate: DateTime.now(), // Não permite selecionar datas futuras
+      helpText: 'SELECIONE A DATA DE NASCIMENTO',
+      cancelText: 'CANCELAR',
+      confirmText: 'OK',
+      builder: (context, child) {
+        return Theme(
+          data: Theme.of(context).copyWith(
+            colorScheme: const ColorScheme.light(
+              primary: Color(0xFF5546FF), // Cor do cabeçalho e seleção
+              onPrimary: Colors.white, // Cor do texto no cabeçalho
+              onSurface: EstilosApp.textDark, // Cor do texto dos dias
+            ),
+            textButtonTheme: TextButtonThemeData(
+              style: TextButton.styleFrom(
+                foregroundColor: const Color(
+                  0xFF5546FF,
+                ), // Cor dos botões Ok/Cancelar
+              ),
+            ),
+          ),
+          child: child!,
+        );
+      },
+    );
+
+    if (dataSelecionada != null) {
+      // Formata a data para dd/mm/aaaa
+      String dia = dataSelecionada.day.toString().padLeft(2, '0');
+      String mes = dataSelecionada.month.toString().padLeft(2, '0');
+      String ano = dataSelecionada.year.toString();
+
+      setState(() {
+        _studentBirthDateController.text = '$dia/$mes/$ano';
+      });
+    }
+  }
+
   Future<void> _handleEnrollStudent() async {
-    if (_studentNameController.text.trim().isEmpty ||
-        _studentCPFController.text.trim().isEmpty ||
-        _studentBirthDateController.text.trim().isEmpty ||
-        _studentClass == null ||
-        _guardianNameController.text.trim().isEmpty ||
-        _guardianPhoneController.text.trim().isEmpty) {
-      _mostrarAviso('Por favor, preencha todos os campos', Colors.redAccent);
+    // DISPARA A VALIDAÇÃO: Verifica se todos os campos passaram nas regras
+    if (!_formKey.currentState!.validate()) {
+      _mostrarAviso(
+        'Por favor, corrija os campos assinalados em vermelho.',
+        Colors.redAccent,
+      );
+      return;
+    }
+
+    if (_studentClass == null) {
+      _mostrarAviso('Por favor, selecione uma turma.', Colors.redAccent);
       return;
     }
 
@@ -427,7 +574,6 @@ class _TelaSecretariaState extends State<TelaSecretaria> {
   @override
   Widget build(BuildContext context) {
     Widget conteudo;
-
     if (widget.activeSection == 'matriculas') {
       conteudo = _buildMatriculasView();
     } else if (widget.activeSection == 'documentos-alunos') {
@@ -437,11 +583,10 @@ class _TelaSecretariaState extends State<TelaSecretaria> {
     } else {
       conteudo = const SizedBox.shrink();
     }
-
     return Material(color: EstilosApp.background, child: conteudo);
   }
 
-  // ================= 1. MATRÍCULAS (Com StreamBuilder do Firestore) =================
+  // ================= 1. MATRÍCULAS =================
   Widget _buildMatriculasView() {
     return SingleChildScrollView(
       padding: const EdgeInsets.all(32),
@@ -483,131 +628,191 @@ class _TelaSecretariaState extends State<TelaSecretaria> {
                 ),
                 const SizedBox(height: 20),
 
-                Wrap(
-                  spacing: 24,
-                  runSpacing: 16,
-                  children: [
-                    SizedBox(
-                      width: 350,
-                      child: _buildTextField(
-                        "Nome Completo do Aluno",
-                        "Ex: João da Silva Santos",
-                        _studentNameController,
-                      ),
-                    ),
-                    SizedBox(
-                      width: 250,
-                      child: _buildTextField(
-                        "CPF",
-                        "000.000.000-00",
-                        _studentCPFController,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 16),
-                Wrap(
-                  spacing: 24,
-                  runSpacing: 16,
-                  children: [
-                    SizedBox(
-                      width: 250,
-                      child: _buildTextField(
-                        "Data de Nascimento",
-                        "dd/mm/aaaa",
-                        _studentBirthDateController,
-                      ),
-                    ),
-                    SizedBox(
-                      width: 250,
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+                // FORM APLICADO AQUI COM A CHAVE E OS VALIDATORS
+                Form(
+                  key: _formKey,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Wrap(
+                        spacing: 24,
+                        runSpacing: 16,
                         children: [
-                          const Text(
-                            "Turma",
-                            style: TextStyle(
-                              fontSize: 14,
-                              fontWeight: FontWeight.w500,
-                              color: Color(0xFF334155),
+                          SizedBox(
+                            width: 350,
+                            child: _buildTextField(
+                              "Nome Completo do Aluno",
+                              "Ex: João da Silva Santos",
+                              _studentNameController,
+                              validator: (value) {
+                                if (value == null || value.trim().isEmpty) {
+                                  return 'O nome é obrigatório';
+                                }
+                                if (value.trim().split(' ').length < 2) {
+                                  return 'Introduza o nome completo';
+                                }
+                                return null;
+                              },
                             ),
                           ),
-                          const SizedBox(height: 8),
-                          DropdownButtonFormField<String>(
-                            value: _studentClass,
-                            decoration: InputDecoration(
-                              hintText: "Selecione uma turma",
-                              border: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(8),
-                                borderSide: BorderSide(
-                                  color: Colors.grey.shade300,
-                                ),
-                              ),
-                              enabledBorder: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(8),
-                                borderSide: BorderSide(
-                                  color: Colors.grey.shade300,
-                                ),
-                              ),
-                              focusedBorder: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(8),
-                                borderSide: const BorderSide(
-                                  color: Color(0xFF5546FF),
-                                ),
-                              ),
-                              contentPadding: const EdgeInsets.symmetric(
-                                horizontal: 16,
-                              ),
+                          SizedBox(
+                            width: 250,
+                            child: _buildTextField(
+                              "CPF",
+                              "000.000.000-00",
+                              _studentCPFController,
+                              keyboardType: TextInputType.number,
+                              validator: (value) {
+                                if (value == null || value.trim().isEmpty) {
+                                  return 'O CPF é obrigatório';
+                                }
+                                if (value.length < 11) return 'CPF inválido';
+                                return null;
+                              },
                             ),
-                            items: _listaTurmas
-                                .map(
-                                  (turma) => DropdownMenuItem(
-                                    value: turma,
-                                    child: Text(turma),
-                                  ),
-                                )
-                                .toList(),
-                            onChanged: (val) =>
-                                setState(() => _studentClass = val),
                           ),
                         ],
                       ),
-                    ),
-                  ],
-                ),
-
-                const Divider(height: 40, thickness: 1),
-                const Text(
-                  "Dados do Responsável",
-                  style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.bold,
-                    color: EstilosApp.textDark,
+                      const SizedBox(height: 16),
+                      Wrap(
+                        spacing: 24,
+                        runSpacing: 16,
+                        children: [
+                          SizedBox(
+                            width: 250,
+                            child: SizedBox(
+                              width: 250,
+                              child: _buildTextField(
+                                "Data de Nascimento",
+                                "dd/mm/aaaa",
+                                _studentBirthDateController,
+                                readOnly:
+                                    true, // Impede que o teclado do celular abra
+                                onTap: () => _selecionarData(
+                                  context,
+                                ), // Abre o calendário ao clicar
+                                suffixIcon: const Icon(
+                                  Icons.calendar_today_outlined,
+                                  color: Color(0xFF5546FF),
+                                ),
+                                validator: (value) {
+                                  if (value == null || value.trim().isEmpty) {
+                                    return 'Data obrigatória';
+                                  }
+                                  return null;
+                                },
+                              ),
+                            ),
+                          ),
+                          SizedBox(
+                            width: 250,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const Text(
+                                  "Turma",
+                                  style: TextStyle(
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w500,
+                                    color: Color(0xFF334155),
+                                  ),
+                                ),
+                                const SizedBox(height: 8),
+                                DropdownButtonFormField<String>(
+                                  value: _studentClass,
+                                  decoration: InputDecoration(
+                                    hintText: "Selecione uma turma",
+                                    border: OutlineInputBorder(
+                                      borderRadius: BorderRadius.circular(8),
+                                      borderSide: BorderSide(
+                                        color: Colors.grey.shade300,
+                                      ),
+                                    ),
+                                    enabledBorder: OutlineInputBorder(
+                                      borderRadius: BorderRadius.circular(8),
+                                      borderSide: BorderSide(
+                                        color: Colors.grey.shade300,
+                                      ),
+                                    ),
+                                    focusedBorder: OutlineInputBorder(
+                                      borderRadius: BorderRadius.circular(8),
+                                      borderSide: const BorderSide(
+                                        color: Color(0xFF5546FF),
+                                      ),
+                                    ),
+                                    contentPadding: const EdgeInsets.symmetric(
+                                      horizontal: 16,
+                                    ),
+                                  ),
+                                  items: _listaTurmas
+                                      .map(
+                                        (turma) => DropdownMenuItem(
+                                          value: turma,
+                                          child: Text(turma),
+                                        ),
+                                      )
+                                      .toList(),
+                                  onChanged: (val) =>
+                                      setState(() => _studentClass = val),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                      const Divider(height: 40, thickness: 1),
+                      const Text(
+                        "Dados do Responsável",
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
+                          color: EstilosApp.textDark,
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                      Wrap(
+                        spacing: 24,
+                        runSpacing: 16,
+                        children: [
+                          SizedBox(
+                            width: 350,
+                            child: _buildTextField(
+                              "Nome do Responsável",
+                              "Ex: Maria da Silva Santos",
+                              _guardianNameController,
+                              validator: (value) {
+                                if (value == null || value.trim().isEmpty) {
+                                  return 'Nome do responsável é obrigatório';
+                                }
+                                if (value.trim().split(' ').length < 2) {
+                                  return 'Introduza o nome completo';
+                                }
+                                return null;
+                              },
+                            ),
+                          ),
+                          SizedBox(
+                            width: 250,
+                            child: _buildTextField(
+                              "Telefone de Contato",
+                              "(00) 00000-0000",
+                              _guardianPhoneController,
+                              keyboardType: TextInputType.phone,
+                              validator: (value) {
+                                if (value == null || value.trim().isEmpty) {
+                                  return 'Telefone é obrigatório';
+                                }
+                                if (value.length < 10) {
+                                  return 'Telefone inválido';
+                                }
+                                return null;
+                              },
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
                   ),
-                ),
-                const SizedBox(height: 16),
-
-                Wrap(
-                  spacing: 24,
-                  runSpacing: 16,
-                  children: [
-                    SizedBox(
-                      width: 350,
-                      child: _buildTextField(
-                        "Nome do Responsável",
-                        "Ex: Maria da Silva Santos",
-                        _guardianNameController,
-                      ),
-                    ),
-                    SizedBox(
-                      width: 250,
-                      child: _buildTextField(
-                        "Telefone de Contato",
-                        "(00) 00000-0000",
-                        _guardianPhoneController,
-                        keyboardType: TextInputType.phone,
-                      ),
-                    ),
-                  ],
                 ),
 
                 const SizedBox(height: 32),
@@ -649,7 +854,7 @@ class _TelaSecretariaState extends State<TelaSecretaria> {
           ),
           const SizedBox(height: 32),
 
-          // TABELA DINÂMICA DE MATRÍCULAS RECENTES VIA FIRESTORE
+          // TABELA DE MATRÍCULAS
           Container(
             width: double.infinity,
             decoration: BoxDecoration(
@@ -700,7 +905,7 @@ class _TelaSecretariaState extends State<TelaSecretaria> {
                     return SizedBox(
                       width: double.infinity,
                       child: DataTable(
-                        headingRowColor: MaterialStateProperty.all(
+                        headingRowColor: WidgetStateProperty.all(
                           const Color(0xFFF8FAFC),
                         ),
                         dividerThickness: 1,
@@ -732,23 +937,31 @@ class _TelaSecretariaState extends State<TelaSecretaria> {
                         ],
                         rows: docs.map((doc) {
                           var data = doc.data() as Map<String, dynamic>;
-                          String aluno = data['aluno'] ?? '';
-                          String turma = data['turma'] ?? '';
-                          String responsavel = data['responsavel'] ?? '';
+
+                          String nomeDoAluno =
+                              data['nomeAluno'] ??
+                              data['aluno'] ??
+                              data['nome'] ??
+                              'Não informado';
+                          String turma = data['turma'] ?? 'Sem Turma';
+                          String nomeDoResponsavel =
+                              data['nomeResponsavel'] ??
+                              data['responsavel'] ??
+                              'Não informado';
                           String status = data['status'] ?? 'Confirmada';
 
                           return DataRow(
                             cells: [
                               DataCell(
                                 Text(
-                                  aluno,
+                                  nomeDoAluno,
                                   style: const TextStyle(
                                     fontWeight: FontWeight.w500,
                                   ),
                                 ),
                               ),
                               DataCell(Text(turma)),
-                              DataCell(Text(responsavel)),
+                              DataCell(Text(nomeDoResponsavel)),
                               DataCell(
                                 Container(
                                   padding: const EdgeInsets.symmetric(
@@ -959,6 +1172,10 @@ class _TelaSecretariaState extends State<TelaSecretaria> {
     String hint,
     TextEditingController controller, {
     TextInputType keyboardType = TextInputType.text,
+    String? Function(String?)? validator,
+    bool readOnly = false, // NOVA PROPRIEDADE
+    VoidCallback? onTap, // NOVA PROPRIEDADE
+    Widget? suffixIcon, // NOVA PROPRIEDADE
   }) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -972,13 +1189,21 @@ class _TelaSecretariaState extends State<TelaSecretaria> {
           ),
         ),
         const SizedBox(height: 8),
-        TextField(
+        TextFormField(
           controller: controller,
           keyboardType: keyboardType,
+          readOnly: readOnly, // APLICAÇÃO AQUI
+          onTap: onTap, // APLICAÇÃO AQUI
           style: const TextStyle(color: EstilosApp.textDark),
+          validator: validator,
           decoration: InputDecoration(
             hintText: hint,
+            suffixIcon: suffixIcon, // APLICAÇÃO AQUI
             hintStyle: TextStyle(color: Colors.grey.shade400),
+            errorStyle: const TextStyle(
+              color: Colors.redAccent,
+              fontWeight: FontWeight.bold,
+            ),
             border: OutlineInputBorder(
               borderRadius: BorderRadius.circular(8),
               borderSide: BorderSide(color: Colors.grey.shade300),
@@ -990,6 +1215,10 @@ class _TelaSecretariaState extends State<TelaSecretaria> {
             focusedBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(8),
               borderSide: const BorderSide(color: Color(0xFF5546FF)),
+            ),
+            errorBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(8),
+              borderSide: const BorderSide(color: Colors.redAccent),
             ),
             contentPadding: const EdgeInsets.symmetric(
               horizontal: 16,

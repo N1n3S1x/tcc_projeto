@@ -5,6 +5,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:sistema_tcc_final/telas/reserva/tela_basee.dart';
 import 'package:sistema_tcc_final/telas/usuarioAluno/tela_aluno.dart';
+import 'package:sistema_tcc_final/telas/usuarioDiretoria/tela_diretoria.dart';
 import 'package:sistema_tcc_final/telas/usuarioProfessor/tela_Professor.dart';
 import 'package:sistema_tcc_final/telas/usuarioProfessor/tela_Professor_reserva1.dart';
 import 'package:sistema_tcc_final/telas/usuarioScretaria/tela_secretaria.dart';
@@ -427,11 +428,14 @@ class _TelaLoginState extends State<TelaLogin> {
         } else if (tipoPerfil == 'professor') {
           NavegadorTelas().navegarSemRetorno(context, const TelaProfessor());
         } else if (tipoPerfil == 'direcao') {
-          NavegadorTelas().navegarSemRetorno(context, const TelaHome());
+          NavegadorTelas().navegarSemRetorno(
+            context,
+            const TelaDiretoriaPrincipal(),
+          );
         } else if (tipoPerfil == 'secretaria') {
           NavegadorTelas().navegarSemRetorno(
             context,
-            const TelaSecretariaPrincipal(),
+            TelaSecretariaPrincipal(),
           );
         }
       } else {

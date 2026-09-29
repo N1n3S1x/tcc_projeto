@@ -6,7 +6,7 @@ import 'package:sistema_tcc_final/firebase_options.dart';
 
 Future<void> popularBancoDeDadosJoao() async {
   String senha = "senha123"; // Defina a senha desejada aqui
-  String email = "aluno1@aluno.com"; // Defina o email desejado aqui
+  String email = "aluno12@aluno.com"; // Defina o email desejado aqui
 
   UserCredential credencial = await FirebaseAuth.instance
       .createUserWithEmailAndPassword(email: email, password: senha);
@@ -19,12 +19,14 @@ Future<void> popularBancoDeDadosJoao() async {
 
   // 1. Cria o documento principal do aluno
   await db.collection('alunos').doc(alunoId).set({
-    'nome': 'Aluno Blaster Master',
+    'nome': 'Aluno Blaster Master Pereira',
     'email': email,
     'senha': senha,
     'frequencia': 90.0,
     'renda': 2,
     'riscoEvasao': 'Baixo Risco',
+    'matricula': 123456,
+    'turma': '3º Ano A',
   });
 
   // 2. Lista de disciplinas e notas

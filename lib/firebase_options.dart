@@ -73,4 +73,5 @@ class DefaultFirebaseOptions {
     storageBucket: 'sistematcc-4a365.firebasestorage.app',
     measurementId: 'G-M5XDGJ0TS3',
   );
+
 }

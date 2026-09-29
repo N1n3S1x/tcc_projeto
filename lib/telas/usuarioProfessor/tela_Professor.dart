@@ -385,7 +385,7 @@ class _TelaProfessorState extends State<TelaProfessor> {
                       "Professor",
                       style: TextStyle(
                         fontSize: 12,
-                        color: EstilosApp.textLight,
+                        color: EstilosApp.textDark,
                       ),
                     ),
                   ],
@@ -902,7 +902,7 @@ class _LancarNotasViewState extends State<LancarNotasView> {
       children: [
         Text(
           label,
-          style: const TextStyle(fontSize: 14, color: EstilosApp.textLight),
+          style: const TextStyle(fontSize: 14, color: EstilosApp.textDark),
         ),
         const SizedBox(height: 8),
         DropdownButtonFormField<String>(
@@ -1146,7 +1146,7 @@ class _LancarAtividadesViewState extends State<LancarAtividadesView> {
           ),
           const Text(
             "Crie e publique atividades para as suas turmas neste semestre",
-            style: TextStyle(color: EstilosApp.textLight),
+            style: TextStyle(color: EstilosApp.textDark),
           ),
           const SizedBox(height: 24),
 
@@ -1818,7 +1818,7 @@ class _OcorrenciasViewState extends State<OcorrenciasView> {
                         padding: EdgeInsets.symmetric(vertical: 16),
                         child: Text(
                           "Nenhuma ocorrência registada recentemente.",
-                          style: TextStyle(color: EstilosApp.textLight),
+                          style: TextStyle(color: EstilosApp.textDark),
                         ),
                       );
                     }
