@@ -1,18 +1,13 @@
-import 'dart:async';
-
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
-import 'package:sistema_tcc_final/telas/reserva/tela_basee.dart';
+import 'package:sistema_tcc_final/service/perfis.dart';
 import 'package:sistema_tcc_final/telas/usuarioAluno/tela_aluno.dart';
 import 'package:sistema_tcc_final/telas/usuarioDiretoria/tela_diretoria.dart';
 import 'package:sistema_tcc_final/telas/usuarioProfessor/tela_Professor.dart';
-import 'package:sistema_tcc_final/telas/usuarioProfessor/tela_Professor_reserva1.dart';
 import 'package:sistema_tcc_final/telas/usuarioScretaria/tela_secretaria.dart';
 // Certifique-se de que os caminhos para seus widgets antigos estão corretos
 import '../widgets/navegador_telas.dart';
-import '../widgets/buttons/social_buttons.dart';
-import 'tela_home.dart';
 
 class TelaLogin extends StatefulWidget {
   const TelaLogin({super.key});
@@ -113,42 +108,41 @@ class _TelaLoginState extends State<TelaLogin> {
                     const SizedBox(height: 24),
 
                     // --- Botões Sociais ---
-                    SocialButtons(
-                      iconName: 'google_logo',
-                      label: 'Entrar com Google',
-                      onPressed: () {},
-                    ),
-                    const SizedBox(height: 12),
-                    SocialButtons(
-                      iconName: 'Gov.br_logo',
-                      label: 'Entrar com Gov.br',
-                      onPressed: () {},
-                    ),
-
+                    // SocialButtons(
+                    //   iconName: 'google_logo',
+                    //   label: 'Entrar com Google',
+                    //   onPressed: () {},
+                    // ),
+                    // const SizedBox(height: 12),
+                    // SocialButtons(
+                    //   iconName: 'Gov.br_logo',
+                    //   label: 'Entrar com Gov.br',
+                    //   onPressed: () {},
+                    // ),
                     const SizedBox(height: 24),
 
                     // Divisor "OU"
-                    Row(
-                      children: [
-                        const Expanded(
-                          child: Divider(color: Color(0xFFE5E7EB)),
-                        ),
-                        Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 10),
-                          child: Text(
-                            "ou",
-                            style: TextStyle(
-                              color: Colors.grey[400],
-                              fontSize: 14,
-                            ),
-                          ),
-                        ),
-                        const Expanded(
-                          child: Divider(color: Color(0xFFE5E7EB)),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 24),
+                    // Row(
+                    //   children: [
+                    //     const Expanded(
+                    //       child: Divider(color: Color(0xFFE5E7EB)),
+                    //     ),
+                    //     Padding(
+                    //       padding: const EdgeInsets.symmetric(horizontal: 10),
+                    //       child: Text(
+                    //         "ou",
+                    //         style: TextStyle(
+                    //           color: Colors.grey[400],
+                    //           fontSize: 14,
+                    //         ),
+                    //       ),
+                    //     ),
+                    //     const Expanded(
+                    //       child: Divider(color: Color(0xFFE5E7EB)),
+                    //     ),
+                    //   ],
+                    // ),
+                    // const SizedBox(height: 24),
 
                     // --- Input de Email com Validação ---
                     const Align(
@@ -411,11 +405,11 @@ class _TelaLoginState extends State<TelaLogin> {
         "5. Firestore respondeu! Encontrou ${docSnapshot.exists ? 1 : 0} documento(s).",
       ); // <--- AQUI
 
-      if (!mounted) return;
+      if (!context.mounted) return;
 
       if (docSnapshot.exists) {
         var userData = docSnapshot.data() as Map<String, dynamic>;
-        String tipoPerfil = userData['perfil'] ?? 'aluno';
+        String tipoPerfil = perfilCanonico(userData['perfil']) ?? 'aluno';
 
         print(
           "6. Perfil encontrado: $tipoPerfil. Redirecionando...",
@@ -424,7 +418,10 @@ class _TelaLoginState extends State<TelaLogin> {
         if (tipoPerfil == 'aluno') {
           NavegadorTelas().navegarSemRetorno(context, const TelaAlunoNotas());
         } else if (tipoPerfil == 'coordenacao') {
-          // ... (suas rotas)
+          NavegadorTelas().navegarSemRetorno(
+            context,
+            const TelaDiretoriaPrincipal(),
+          );
         } else if (tipoPerfil == 'professor') {
           NavegadorTelas().navegarSemRetorno(context, const TelaProfessor());
         } else if (tipoPerfil == 'direcao') {
@@ -451,53 +448,6 @@ class _TelaLoginState extends State<TelaLogin> {
     } finally {
       if (mounted) setState(() => _isLoading = false);
       print("7. Fim da função login."); // <--- AQUI
-    }
-  }
-
-  // O BuildContext precisa ser recebido por parâmetro
-  void loginVelho2(BuildContext context, String email, String senha) async {
-    var db = FirebaseFirestore.instance;
-
-    try {
-      // 1. Busca no Firestore o documento exato onde email e senha batem
-      QuerySnapshot querySnapshot = await db
-          .collection('DBSistemaTcc')
-          .where('email', isEqualTo: email)
-          .where('senha', isEqualTo: senha)
-          .limit(1) // Otimiza a leitura buscando no máximo 1 resultado
-          .get();
-
-      // 2. Verifica se a query encontrou o usuário no banco
-      if (querySnapshot.docs.isNotEmpty) {
-        // Extrai os dados reais do usuário encontrado
-        var userData = querySnapshot.docs.first.data() as Map<String, dynamic>;
-
-        // 3. Puxa o campo de permissão gravado no Firestore (ex: 'aluno', 'professor')
-        String tipoPerfil = userData['perfil'] ?? 'aluno';
-
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('Login simulado: $email')));
-
-        // 4. Redireciona com base na informação dinâmica do banco
-        if (tipoPerfil == 'aluno') {
-          NavegadorTelas().navegarSemRetorno(context, TelaAlunoNotas());
-        } else if (tipoPerfil == 'coordenacao') {
-          NavegadorTelas().navegarSemRetorno(context, TelaHome());
-        } else if (tipoPerfil == 'professor') {
-          NavegadorTelas().navegarSemRetorno(context, TelaProfessor());
-        }
-      } else {
-        // Nenhum usuário do Firestore correspondeu ao email/senha digitados
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(const SnackBar(content: Text('Credenciais inválidas.')));
-      }
-    } catch (error) {
-      print('Erro: $error');
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Erro ao conectar com o banco de dados.')),
-      );
     }
   }
 }

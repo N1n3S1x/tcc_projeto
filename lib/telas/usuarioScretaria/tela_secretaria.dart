@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:sistema_tcc_final/service/Model/secretaria/secretaria.dart';
 import 'package:sistema_tcc_final/telas/tela_login.dart';
 import 'package:sistema_tcc_final/telas/usuarioScretaria/secretariaServices.dart';
+import 'package:sistema_tcc_final/service/risco_evasao.dart';
 import 'package:sistema_tcc_final/utils/estilos_app.dart';
 import 'package:sistema_tcc_final/widgets/buttons/bortaoSair.dart';
 import 'package:sistema_tcc_final/widgets/navegador_telas.dart';
@@ -397,7 +398,7 @@ class _TelaSecretariaPrincipalState extends State<TelaSecretariaPrincipal> {
                       "Administração",
                       style: TextStyle(
                         fontSize: 12,
-                        color: EstilosApp.textLight,
+                        color: EstilosApp.textDark,
                       ),
                     ),
                   ],
@@ -446,6 +447,7 @@ class _TelaSecretariaState extends State<TelaSecretaria> {
       TextEditingController();
 
   String? _studentClass;
+  FaixaRenda? _faixaRenda; // null = família preferiu não informar
   bool _isSaving = false;
   final TextEditingController _searchTermController = TextEditingController();
 
@@ -545,6 +547,7 @@ class _TelaSecretariaState extends State<TelaSecretaria> {
       turma: _studentClass!,
       nomeResponsavel: _guardianNameController.text.trim(),
       telefoneResponsavel: _guardianPhoneController.text.trim(),
+      faixaRenda: _faixaRenda,
     );
 
     setState(() => _isSaving = false);
@@ -556,13 +559,63 @@ class _TelaSecretariaState extends State<TelaSecretaria> {
       _studentBirthDateController.clear();
       _guardianNameController.clear();
       _guardianPhoneController.clear();
-      setState(() => _studentClass = null);
+      setState(() {
+        _studentClass = null;
+        _faixaRenda = null;
+      });
     } else {
       _mostrarAviso(
         'Erro ao realizar matrícula. Tente novamente.',
         Colors.redAccent,
       );
     }
+  }
+
+  // Faixa de renda familiar: usada pela IA, mas opcional (LGPD: a família
+  // pode não informar; a IA então considera a distribuição de renda da base).
+  Widget _buildCampoFaixaRenda() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text(
+          "Faixa de renda familiar (opcional)",
+          style: TextStyle(
+            fontSize: 14,
+            fontWeight: FontWeight.w500,
+            color: Color(0xFF334155),
+          ),
+        ),
+        const SizedBox(height: 8),
+        DropdownButtonFormField<FaixaRenda?>(
+          value: _faixaRenda,
+          decoration: InputDecoration(
+            hintText: "Prefere não informar",
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(8),
+              borderSide: BorderSide(color: Colors.grey.shade300),
+            ),
+            enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(8),
+              borderSide: BorderSide(color: Colors.grey.shade300),
+            ),
+            contentPadding: const EdgeInsets.symmetric(horizontal: 16),
+          ),
+          items: [
+            const DropdownMenuItem<FaixaRenda?>(
+              value: null,
+              child: Text("Prefere não informar"),
+            ),
+            ...FaixaRenda.values.map(
+              (faixa) => DropdownMenuItem<FaixaRenda?>(
+                value: faixa,
+                child: Text(faixa.descricao),
+              ),
+            ),
+          ],
+          onChanged: (valor) => setState(() => _faixaRenda = valor),
+        ),
+      ],
+    );
   }
 
   void _mostrarAviso(String msg, Color cor) {
@@ -604,7 +657,7 @@ class _TelaSecretariaState extends State<TelaSecretaria> {
           const SizedBox(height: 4),
           const Text(
             "Registre novos alunos no sistema escolar",
-            style: TextStyle(color: EstilosApp.textLight),
+            style: TextStyle(color: EstilosApp.textDark),
           ),
           const SizedBox(height: 24),
 
@@ -809,6 +862,7 @@ class _TelaSecretariaState extends State<TelaSecretaria> {
                               },
                             ),
                           ),
+                          SizedBox(width: 350, child: _buildCampoFaixaRenda()),
                         ],
                       ),
                     ],
@@ -895,7 +949,7 @@ class _TelaSecretariaState extends State<TelaSecretaria> {
                         padding: EdgeInsets.all(24.0),
                         child: Text(
                           "Nenhuma matrícula registada ainda.",
-                          style: TextStyle(color: EstilosApp.textLight),
+                          style: TextStyle(color: EstilosApp.textDark),
                         ),
                       );
                     }
@@ -1015,7 +1069,7 @@ class _TelaSecretariaState extends State<TelaSecretaria> {
           const SizedBox(height: 4),
           const Text(
             "Gerencie e visualize documentos dos alunos",
-            style: TextStyle(color: EstilosApp.textLight),
+            style: TextStyle(color: EstilosApp.textDark),
           ),
           const SizedBox(height: 24),
 
@@ -1099,7 +1153,7 @@ class _TelaSecretariaState extends State<TelaSecretaria> {
           const SizedBox(height: 4),
           const Text(
             "Gerencie e visualize documentos dos professores",
-            style: TextStyle(color: EstilosApp.textLight),
+            style: TextStyle(color: EstilosApp.textDark),
           ),
           const SizedBox(height: 24),
 
@@ -1273,7 +1327,7 @@ class _TelaSecretariaState extends State<TelaSecretaria> {
                   Text(
                     subtitulo,
                     style: const TextStyle(
-                      color: EstilosApp.textLight,
+                      color: EstilosApp.textDark,
                       fontSize: 13,
                     ),
                   ),

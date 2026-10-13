@@ -1,17 +1,131 @@
-# sistema_tcc_1
+# Sistema de Apoio à Decisão para Predição de Evasão Escolar
 
-A new Flutter project.
+Trabalho de Conclusão de Curso: sistema escolar (aluno, professor, secretaria, coordenação e direção) que usa
+um modelo **Fuzzy ARTMAP** para estimar o risco de evasão de cada aluno e mostrar à equipe pedagógica **quem
+precisa de atenção e por quê**. A IA apoia a decisão; quem decide e age é a escola.
 
-## Getting Started
+## Arquitetura
 
-This project is a starting point for a Flutter application.
+```mermaid
+flowchart LR
+    App["App Flutter (web)<br/>Firebase Hosting"] -- lê/grava dados escolares --> FS[("Cloud Firestore")]
+    App -- "pede cálculo (token Firebase)" --> API["API de IA (FastAPI)<br/>Render — pasta ia/"]
+    API -- "lê o aluno e grava risco,<br/>explicação e histórico (Admin SDK)" --> FS
+```
 
-A few resources to get you started if this is your first Flutter project:
+| Camada | Tecnologia | Onde |
+|---|---|---|
+| Interface | Flutter (web) | `lib/` |
+| Banco de dados | Cloud Firestore + regras de segurança | `firestore.rules`, `testes_regras/` |
+| Modelo e API | Python, NumPy, FastAPI | `ia/` |
+| Hospedagem | Firebase Hosting (app) e Render (API) | `firebase.json` |
 
-- [Lab: Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Cookbook: Useful Flutter samples](https://docs.flutter.dev/cookbook)
+### Como o risco é calculado
 
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
-"# projeto_tcc_sistema" 
+1. **Secretaria** matricula o aluno (a faixa de renda familiar é opcional).
+2. **Professor** lança notas e faz a chamada. O app atualiza a média geral e os contadores de frequência e pede
+   à API o recálculo do risco dos alunos afetados.
+3. **API** lê o documento do aluno, converte os dados para a escala do modelo (`ia/preprocessamento.py` — único
+   lugar onde isso acontece) e calcula o score com um comitê de 7 redes Fuzzy ARTMAP. Grava o nível de risco, os
+   fatores de atenção, o perfil aprendido que justifica o resultado e uma entrada de histórico (auditoria).
+4. **Direção/coordenação** veem a lista de alunos ordenada por risco, com o motivo de cada caso. Quando um aluno
+   evade ou conclui, a situação registrada vira um desfecho conhecido e o modelo aprende o caso na hora
+   (aprendizado incremental, uma propriedade do ARTMAP).
+
+Regras que evitam erros silenciosos:
+- Falta de dados ou falha da API resultam em **"Não calculado"**, nunca em "baixo risco".
+- Só desfechos conhecidos entram no treino: *Evadido* = 1, *Concluído* = 0. Aluno ativo e **transferido** ficam
+  de fora (transferência não é evasão).
+- Os campos de risco são gravados **somente pela API**; as regras do Firestore impedem que o app os altere.
+
+## O modelo
+
+- **Fuzzy ARTMAP** (Carpenter et al., 1992) implementado do zero em `ia/fuzzy_artmap.py`.
+- **Comitê de 7 redes** treinadas em ordens diferentes: o score de risco é a fração de redes que preveem evasão
+  (Baixo < 1/3 ≤ Médio < 2/3 ≤ Alto). Isso reduz a dependência da ordem de treino, típica do ARTMAP.
+- **Explicação:** cada categoria do ARTMAP é um hiper-retângulo; o sistema mostra a faixa de frequência, média e
+  renda do perfil aprendido que levou à decisão, além de fatores objetivos (ex.: frequência abaixo dos 75% da LDB).
+- A primeira versão tinha **dois desvios** do algoritmo publicado (aprendizado antes da confirmação no map field e
+  vigilância residual na predição). Ambos foram corrigidos; o efeito de cada um está em
+  [`ia/resultados/avaliacao.md`](ia/resultados/avaliacao.md).
+
+### Resultados (validação cruzada estratificada, 5 dobras)
+
+| Base | Modelo | Acurácia | Recall (evadiu) |
+|---|---|---|---|
+| Sintética (1.500 alunos) | Fuzzy ARTMAP — versão anterior | 79,4% ± 5,0 | 72,7% |
+| Sintética | **Comitê de 7 redes (produção)** | **86,7% ± 0,5** | **82,2%** |
+| Sintética | Regressão logística | 88,0% | 83,6% |
+| Sintética | *Teto teórico da base (erro de Bayes)* | *88,4%* | — |
+| Pública, alunos reais — 3 atributos análogos | Comitê de 7 redes | 76,3% | **71,6%** |
+| Pública — 3 atributos análogos | Regressão logística | 80,7% | 57,8% |
+| Pública — 26 atributos | Comitê de 7 redes | 84,5% | 79,9% |
+| Pública — 26 atributos | Regressão logística | 91,3% | 84,5% |
+
+Relatórios completos e figuras: [`ia/resultados/`](ia/resultados/).
+
+### Limitações (discutidas na monografia)
+
+- A base de treino é **sintética**, gerada por regras (`ia/gerar_dados_ficticios.py`); a acurácia mede o quanto o
+  modelo redescobre essas regras. Por isso o método também foi avaliado numa base pública com alunos reais
+  (*Predict Students' Dropout and Academic Success*, UCI, CC BY 4.0, https://doi.org/10.24432/C5MC89), que é de
+  ensino superior em Portugal e tem outras variáveis.
+- A renda como variável pode reforçar desigualdades: ela é coletada em faixa, é opcional e aparece como
+  "contexto", não como causa. O erro do modelo deve ser acompanhado por faixa de renda.
+- Quando a escola intervém e o aluno permanece, o desfecho "não evadiu" ensina ao modelo que aquele perfil não
+  evade (efeito da própria intervenção). Re-treinos devem considerar isso.
+
+## Estrutura
+
+```
+lib/                      app Flutter
+  api/api_ia.dart         cliente da API de IA
+  service/                modelos, acesso ao Firestore, regras de risco e perfis
+  telas/                  telas por perfil (usuarioProfessor/frequencia_view.dart = chamada,
+                          usuarioDiretoria/painel_risco_alunos.dart = painel de risco)
+ia/                       modelo e API (ver ia/README.md)
+firestore.rules           regras de segurança
+testes_regras/            testes das regras no emulador do Firestore
+test/                     testes do app
+```
+
+## Como rodar
+
+**App:** `flutter pub get` e `flutter run -d chrome`. Para usar a API local:
+`flutter run -d chrome --dart-define=API_IA_URL=http://127.0.0.1:8000`.
+
+**API e modelo:** ver [`ia/README.md`](ia/README.md).
+
+**Testes:**
+
+```bash
+flutter analyze && flutter test                          # app
+cd ia && python -m unittest discover -s tests            # modelo e API
+cd testes_regras && npm install && npm test              # regras do Firestore (precisa de Java)
+```
+
+## Publicação
+
+1. **API (Render):** o serviço publica a pasta `ia/` deste repositório. Configuração: Root Directory `ia`;
+   Build `pip install -r requirements.txt`; Start `uvicorn api:app --host 0.0.0.0 --port $PORT`; variáveis
+   `FIREBASE_CREDENTIALS_JSON` (JSON da conta de serviço) e `PYTHON_VERSION=3.13.4` (o Render só lê
+   `.python-version` na raiz do repositório). Opcionais: `ORIGENS_PERMITIDAS` (CORS) e
+   `EXIGIR_AUTENTICACAO=false` (só para testes locais). Um push que altera arquivos de `ia/` gera deploy da
+   API; mudanças só no app não geram.
+2. **Perfis:** `cd ia && python criar_usuarios_teste.py --sincronizar-perfis` grava o perfil de cada usuário como
+   *custom claim* (os usuários precisam sair e entrar de novo). Para as contas de teste e alunos de
+   demonstração: `python criar_usuarios_teste.py --alunos-demo 40`.
+3. **Regras:** rode os testes das regras e depois `firebase deploy --only firestore:rules`.
+   Atenção: `firebase deploy` sem `--only` publica também as regras.
+4. **App:** `flutter build web` e `firebase deploy --only hosting`.
+
+## Segurança e LGPD
+
+- Todo acesso exige login; cada perfil acessa só o que precisa (regras testadas em `testes_regras/`).
+- Ninguém altera o próprio perfil de acesso; perfis de equipe são definidos pela direção ou pelo Admin SDK.
+- Dados de crianças e adolescentes (LGPD, art. 14): a renda é pedida em faixa e é opcional, o CPF não é
+  duplicado em outras coleções e a tela do aluno não exibe o rótulo de risco (evita estigmatizar).
+- O risco é apoio à decisão, com histórico de cada predição (quem pediu, dados de entrada e versão do modelo),
+  o que permite a revisão humana de decisões automatizadas (LGPD, art. 20).
+- Os cartões de "Preenchimento rápido (Teste)" do login existem só para o desenvolvimento e devem ser removidos
+  antes de usar o sistema com dados reais.

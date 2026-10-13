@@ -1,6 +1,8 @@
 // ignore_for_file: avoid_print
 
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:sistema_tcc_final/service/Model/user/class_usuario.dart';
+import 'package:sistema_tcc_final/service/risco_evasao.dart';
 
 class Aluno extends Usuario {
   // --- 1. Propriedades/Atributos Principais (Privados) ---
@@ -14,11 +16,24 @@ class Aluno extends Usuario {
   String? _telefone;
   final List<double> _notas;
   int _faltas;
+  int aulasRegistradas;
+  int faltasJustificadas;
+  String statusMatricula;
 
-  // Variáveis para o Modelo de Evasão (TCC)
-  double _frequencia;
-  double _renda;
-  double? _riscoEvasao;
+  // Indicadores usados pelo modelo de evasão (TCC)
+  double? _frequencia; // % de presença; null = nenhuma aula registrada
+  double? notaMediaGeral; // 0 a 10, mantida pelo app ao lançar notas
+  String? faixaRenda; // 'baixa' | 'media' | 'alta' | null (não informada)
+  double _renda; // campo antigo (R$); a API converte para faixa se preciso
+
+  // Resultado da IA — gravado SOMENTE pela API (o app só lê)
+  double? _riscoEvasao; // fração das redes que preveem evasão (0 a 1)
+  String? classificacaoRisco;
+  List<String> fatoresRisco;
+  String? perfilRisco;
+  String? motivoRisco;
+  DateTime? riscoAtualizadoEm;
+  String? versaoModelo;
 
   // --- 2. Construtor ---
   Aluno({
@@ -26,13 +41,24 @@ class Aluno extends Usuario {
     required int matricula,
     required String nomeCompleto,
     required String email,
-    required double frequencia,
-    required double renda,
     required this.turma,
+    double? frequencia,
+    double renda = 0.0,
+    this.notaMediaGeral,
+    this.faixaRenda,
     double? riscoEvasao,
     String? telefone,
     List<double>? notas,
     int? faltas,
+    this.aulasRegistradas = 0,
+    this.faltasJustificadas = 0,
+    this.statusMatricula = StatusMatricula.ativo,
+    this.classificacaoRisco,
+    List<String>? fatoresRisco,
+    this.perfilRisco,
+    this.motivoRisco,
+    this.riscoAtualizadoEm,
+    this.versaoModelo,
   }) : _matricula = matricula,
        _nomeCompleto = nomeCompleto,
        _telefone = telefone,
@@ -41,6 +67,7 @@ class Aluno extends Usuario {
        _riscoEvasao = riscoEvasao,
        _notas = notas ?? [], // Se não passar notas, inicia vazia
        _faltas = faltas ?? 0,
+       fatoresRisco = fatoresRisco ?? [],
        super(id: idAuth, nome: nomeCompleto, email: email, perfil: 'Aluno');
 
   // --- 3. Getters (Para Leitura no resto do App) ---
@@ -49,17 +76,21 @@ class Aluno extends Usuario {
   String? get getTelefone => _telefone;
   List<double> get getNotas => List.unmodifiable(_notas);
   int get getFaltas => _faltas;
-  double get getFrequencia => _frequencia;
+  double? get getFrequencia => _frequencia;
   double get getRenda => _renda;
-  double get getRiscoEvasao => _riscoEvasao ?? 0.0;
+  double? get getRiscoEvasao => _riscoEvasao;
   String get getTurma => turma;
 
-  // Getter Calculado: Calcula a média das notas
-  double get media {
-    if (_notas.isEmpty) return 0.0;
-    double soma = _notas.reduce((a, b) => a + b);
-    return soma / _notas.length;
-  }
+  bool get estaAtivo => statusMatricula == StatusMatricula.ativo;
+
+  NivelRisco get nivelRisco =>
+      NivelRisco.de(classificacaoRisco, risco: _riscoEvasao);
+
+  // Getter Calculado: média das notas lançadas (0,0 = bimestre sem nota)
+  double get media => mediaDasNotasLancadas(_notas) ?? 0.0;
+
+  /// Média usada nos painéis: a gravada no banco ou, se não houver, a calculada.
+  double? get mediaGeral => notaMediaGeral ?? mediaDasNotasLancadas(_notas);
 
   // Getter Calculado: Verifica a situação do aluno
   String get situacao {
@@ -82,18 +113,9 @@ class Aluno extends Usuario {
     }
   }
 
-  set riscoEvasao(double? novoRisco) {
-    if (novoRisco == null || (novoRisco >= 0.0 && novoRisco <= 100.0)) {
-      _riscoEvasao = novoRisco;
-    } else {
-      throw ArgumentError(
-        "Risco de evasão inválido. Deve estar entre 0 e 100.",
-      );
-    }
-  }
-
-  set frequencia(double novaFrequencia) {
-    if (novaFrequencia >= 0.0 && novaFrequencia <= 100.0) {
+  set frequencia(double? novaFrequencia) {
+    if (novaFrequencia == null ||
+        (novaFrequencia >= 0.0 && novaFrequencia <= 100.0)) {
       _frequencia = novaFrequencia;
     } else {
       throw ArgumentError("Frequência inválida. Deve estar entre 0 e 100.");
@@ -131,7 +153,7 @@ class Aluno extends Usuario {
   // 6. INTEGRAÇÃO FIREBASE (Padrão de Mercado)
   // =========================================================================
 
-  // Transforma o objeto Aluno em um formato que o Firestore entende
+  // Dados que o app pode gravar. Os campos de risco não entram: só a API grava.
   Map<String, dynamic> toMap() {
     return {
       'matricula': _matricula,
@@ -140,31 +162,67 @@ class Aluno extends Usuario {
       'telefone': _telefone,
       'notas': _notas,
       'faltas': _faltas,
+      'aulasRegistradas': aulasRegistradas,
+      'faltasJustificadas': faltasJustificadas,
       'frequencia': _frequencia,
-      'renda': _renda,
-      'riscoEvasao': _riscoEvasao,
+      'notaMediaGeral': notaMediaGeral ?? mediaDasNotasLancadas(_notas),
+      'faixaRenda': faixaRenda,
       'turma': turma,
+      'statusMatricula': statusMatricula,
     };
   }
 
-  // Cria um objeto Aluno a partir dos dados que chegam do Firestore
+  // Cria um objeto Aluno a partir dos dados que chegam do Firestore,
+  // aceitando também os formatos antigos (risco em texto, matrícula em texto...)
   factory Aluno.fromMap(Map<String, dynamic> map, String documentId) {
+    double? numero(dynamic valor) => valor is num ? valor.toDouble() : null;
+    int inteiro(dynamic valor) =>
+        valor is num ? valor.toInt() : int.tryParse('${valor ?? ''}') ?? 0;
+
+    final aulas = inteiro(map['aulasRegistradas']);
+    final faltas = inteiro(map['faltas']);
+    final riscoBruto = map['riscoEvasao'];
+    final atualizado = map['riscoAtualizadoEm'];
+
     return Aluno(
       idAuth: documentId, // O ID do documento se torna o idAuth
-      matricula: map['matricula'] ?? 0,
-      nomeCompleto: map['nome'] ?? 'Sem Nome',
-      email: map['email'] ?? '',
-      telefone: map['telefone'],
-      turma: map['turma'] ?? 'Sem Turma',
-      frequencia: (map['frequencia'] ?? 0.0).toDouble(),
-      renda: (map['renda'] ?? 0.0).toDouble(),
-      riscoEvasao: map['riscoEvasao']?.toDouble(),
-      notas: map['notas'] != null ? List<double>.from(map['notas']) : [],
-      faltas: map['faltas'] ?? 0,
+      matricula: inteiro(map['matricula']),
+      nomeCompleto: (map['nome'] ?? 'Sem Nome').toString(),
+      email: (map['email'] ?? '').toString(),
+      telefone: map['telefone']?.toString(),
+      turma: (map['turma'] ?? 'Sem Turma').toString(),
+      frequencia:
+          frequenciaPercentual(aulas, faltas) ?? numero(map['frequencia']),
+      renda: numero(map['renda']) ?? 0.0,
+      notaMediaGeral: numero(map['notaMediaGeral']),
+      faixaRenda: FaixaRenda.de(map['faixaRenda']?.toString())?.valor,
+      notas: map['notas'] is List
+          ? (map['notas'] as List)
+                .whereType<num>()
+                .map((n) => n.toDouble())
+                .toList()
+          : [],
+      faltas: faltas,
+      aulasRegistradas: aulas,
+      faltasJustificadas: inteiro(map['faltasJustificadas']),
+      statusMatricula: (map['statusMatricula'] ?? StatusMatricula.ativo)
+          .toString(),
+      riscoEvasao: numero(riscoBruto),
+      // Registros antigos guardavam o risco como texto ("Baixo Risco")
+      classificacaoRisco:
+          map['classificacaoRisco']?.toString() ??
+          (riscoBruto is String ? riscoBruto : null),
+      fatoresRisco: map['fatoresRisco'] is List
+          ? List<String>.from((map['fatoresRisco'] as List).map((f) => '$f'))
+          : [],
+      perfilRisco: map['perfilRisco'] as String?,
+      motivoRisco: map['motivoRisco'] as String?,
+      riscoAtualizadoEm: atualizado is Timestamp ? atualizado.toDate() : null,
+      versaoModelo: map['versaoModelo'] as String?,
     );
   }
 
-  get notas => _notas;
+  List<double> get notas => _notas;
 
   // --- Exibição ---
   void exibirDetalhes() {
@@ -172,11 +230,9 @@ class Aluno extends Usuario {
     print('DADOS DO ALUNO: $_nomeCompleto (Matrícula: $_matricula)');
     print('Email: $email');
     print('Telefone: ${_telefone ?? "Não Cadastrado"}');
-    print('Faltas: $_faltas | Frequência: $_frequencia%');
+    print('Faltas: $_faltas | Frequência: ${formatarPercentual(_frequencia)}');
     print('Média Final: ${media.toStringAsFixed(2)}');
-    print(
-      'Risco de Evasão: ${(_riscoEvasao != null ? '$_riscoEvasao' : 'Não calculado')}',
-    );
+    print('Risco de Evasão: ${nivelRisco.rotulo}');
     print('SITUAÇÃO: $situacao');
     print('=======================================');
   }

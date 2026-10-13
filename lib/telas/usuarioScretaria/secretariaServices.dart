@@ -1,4 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:sistema_tcc_final/service/risco_evasao.dart';
 
 class SecretariaServices {
   final FirebaseFirestore _db = FirebaseFirestore.instance;
@@ -11,6 +12,7 @@ class SecretariaServices {
     required String turma,
     required String nomeResponsavel,
     required String telefoneResponsavel,
+    FaixaRenda? faixaRenda, // opcional: a família pode preferir não informar
   }) async {
     try {
       // 1. Define disciplinas base padrão com base na turma (ou um array padrão para o TCC)
@@ -24,27 +26,36 @@ class SecretariaServices {
 
       // 2. Cria o documento oficial do aluno na coleção 'alunos'
       // (Essencial para o Professor conseguir lançar notas e buscar a turma!)
+      // Frequência e média começam vazias: o risco fica "Não calculado" até
+      // haver chamadas e notas lançadas (nunca "baixo" por falta de dados).
       DocumentReference alunoRef = await _db.collection('alunos').add({
         'nome': nomeAluno,
         'cpf': cpf,
         'dataNascimento': dataNascimento,
         'turma': turma,
-        'matricula': DateTime.now().millisecondsSinceEpoch.toString().substring(
-          5,
-        ), // Gerador simples de número de matrícula único
+        'matricula': int.parse(
+          DateTime.now().millisecondsSinceEpoch.toString().substring(5),
+        ), // Gerador simples de número de matrícula
         'disciplinas': disciplinasPadrao,
+        'responsavel': {
+          'nome': nomeResponsavel,
+          'telefone': telefoneResponsavel,
+        },
+        'faixaRenda': ?faixaRenda?.valor,
+        'statusMatricula': StatusMatricula.ativo,
+        'aulasRegistradas': 0,
+        'faltas': 0,
+        'faltasJustificadas': 0,
         'criadoEm': FieldValue.serverTimestamp(),
       });
 
-      // 3. Regista também o histórico na coleção 'matriculas' da secretaria
+      // 3. Regista também o histórico na coleção 'matriculas' da secretaria.
+      // Só o necessário para a listagem (LGPD: CPF e contatos ficam apenas no aluno).
       await _db.collection('matriculas').add({
         'alunoUid': alunoRef.id, // Referência ao ID do aluno criado
         'aluno': nomeAluno,
-        'cpf': cpf,
-        'dataNascimento': dataNascimento,
         'turma': turma,
         'responsavel': nomeResponsavel,
-        'telefone': telefoneResponsavel,
         'data': FieldValue.serverTimestamp(),
         'status': 'Confirmada',
       });

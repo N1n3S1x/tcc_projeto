@@ -1,0 +1,5 @@
+# A chave da conta de serviço NUNCA vai para o git: no Render ela fica na variável FIREBASE_CREDENTIALS_JSON.
+chave_firebase.json
+__pycache__/
+*.pyc
+dados/publicos/

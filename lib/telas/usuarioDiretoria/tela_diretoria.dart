@@ -3,13 +3,14 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
 // IMPORTS DO SEU PROJETO
-// Ajuste o caminho se necessário
 import 'package:sistema_tcc_final/service/Model/DataBase/bancoDados.dart';
 import 'package:sistema_tcc_final/service/Model/aluno/aluno.dart';
 import 'package:sistema_tcc_final/service/Model/diretoria/diretoria.dart';
 import 'package:sistema_tcc_final/service/Model/professor/professor.dart';
 
+import 'package:sistema_tcc_final/service/risco_evasao.dart';
 import 'package:sistema_tcc_final/telas/tela_login.dart';
+import 'package:sistema_tcc_final/telas/usuarioDiretoria/painel_risco_alunos.dart';
 import 'package:sistema_tcc_final/utils/estilos_app.dart';
 import 'package:sistema_tcc_final/widgets/buttons/bortaoSair.dart';
 import 'package:sistema_tcc_final/widgets/navegador_telas.dart';
@@ -421,7 +422,7 @@ class TelaDiretoria extends StatelessWidget {
     if (activeSection == 'visao-geral' || activeSection == 'inicio') {
       return _buildVisaoGeralView();
     } else if (activeSection == 'alunos') {
-      return _buildAlunosView();
+      return PainelRiscoAlunos(bancoDados: bancoDados);
     } else if (activeSection == 'professores') {
       return _buildProfessoresView();
     } else if (activeSection == 'calendario') {
@@ -432,52 +433,48 @@ class TelaDiretoria extends StatelessWidget {
   }
 
   // ================= 1. VISÃO GERAL COM DADOS REAIS =================
-  // ================= 1. VISÃO GERAL COM DADOS REAIS =================
   Widget _buildVisaoGeralView() {
+    // Indicadores calculados na hora a partir dos documentos (os contadores
+    // mantidos pelo próprio app se desatualizavam).
     return FutureBuilder(
       future: Future.wait([
         bancoDados.listarAlunos(), // Índice 0
         bancoDados.listarProfessores(), // Índice 1
         bancoDados.buscarEvolucaoMatriculas(
           DateTime.now().year.toString(),
-        ), // Índice 2 (Era o 3, subiu uma posição)
+        ), // Índice 2
+        bancoDados.contarOcorrencias(), // Índice 3
       ]),
-      builder: (context, AsyncSnapshot<List<dynamic>> snapshot) {
-        if (snapshot.connectionState == ConnectionState.waiting) {
-          return const Center(
-            child: CircularProgressIndicator(color: EstilosApp.primary),
-          );
-        }
+      builder: (context, AsyncSnapshot<List<dynamic>> snapshotFuturo) {
+        bool isLoading =
+            snapshotFuturo.connectionState == ConnectionState.waiting;
 
-        // 1. Pega as listas que vieram do Firebase
-        List<Aluno> alunos = snapshot.hasData
-            ? snapshot.data![0] as List<Aluno>
+        List<Aluno> alunos = snapshotFuturo.hasData
+            ? snapshotFuturo.data![0] as List<Aluno>
             : [];
-        List<Professor> professores = snapshot.hasData
-            ? snapshot.data![1] as List<Professor>
+        List<Professor> professores = snapshotFuturo.hasData
+            ? snapshotFuturo.data![1] as List<Professor>
             : [];
-        List<int> evolucaoMatriculas = snapshot.hasData
-            ? snapshot.data![2] as List<int>
+        List<int> evolucaoMatriculas = snapshotFuturo.hasData
+            ? snapshotFuturo.data![2] as List<int>
             : [];
+        int totalOcorrencias = snapshotFuturo.hasData
+            ? snapshotFuturo.data![3] as int
+            : 0;
 
-        // =========================================================
-        // 2. A MÁGICA DA VELOCIDADE: CÁLCULO LOCAL E DA I.A.
-        // =========================================================
+        // Cálculos locais corretos no escopo
         Map<String, double> desempenhoTurmas = bancoDados
             .calcularDesempenhoPorTurma(alunos);
-
-        int totalAlunos = alunos.length;
         int totalProfessores = professores.length;
 
-        // --- INTEGRAÇÃO TCC: CONTAGEM DE RISCO DE EVASÃO ---
-        // Consideramos "Em Risco" qualquer aluno que a IA não cravou como Baixo Risco (0.0)
-        int alunosEmRisco = alunos
-            .where((a) => a.getRiscoEvasao != null && a.getRiscoEvasao! > 0.0)
-            .length;
-        int alunosRegulares = totalAlunos - alunosEmRisco;
-        // ---------------------------------------------------
+        final ativos = alunos.where((a) => a.estaAtivo).toList();
+        int totalAlunos = ativos.length;
+        final Map<NivelRisco, int> alunosPorNivel = {
+          for (final nivel in NivelRisco.values)
+            nivel: ativos.where((a) => a.nivelRisco == nivel).length,
+        };
 
-        // Calcula a Média Geral da Escola
+        // Cálculo da Média Geral da Escola
         double mediaEscola = 0.0;
         if (desempenhoTurmas.isNotEmpty) {
           double soma = desempenhoTurmas.values.reduce((a, b) => a + b);
@@ -504,6 +501,7 @@ class TelaDiretoria extends StatelessWidget {
               ),
               const SizedBox(height: 24),
 
+              // TODOS OS 4 CARDS COM AS VARIÁVEIS NOS LUGARES CORRETOS 👇
               Wrap(
                 spacing: 24,
                 runSpacing: 24,
@@ -514,12 +512,14 @@ class TelaDiretoria extends StatelessWidget {
                     Icons.people,
                     Colors.blue,
                     Colors.blue.shade50,
-                    "Cadastrados",
+                    "Ativos",
                     isTrend: true,
                   ),
                   _buildStatCard(
                     "Professores",
-                    "$totalProfessores",
+                    isLoading
+                        ? "..."
+                        : "$totalProfessores", // Variável correta no escopo
                     Icons.person_outline,
                     Colors.purple,
                     Colors.purple.shade50,
@@ -528,7 +528,11 @@ class TelaDiretoria extends StatelessWidget {
                   ),
                   _buildStatCard(
                     "Média Geral",
-                    mediaEscola.toStringAsFixed(1),
+                    isLoading
+                        ? "..."
+                        : mediaEscola.toStringAsFixed(
+                            1,
+                          ), // Variável correta no escopo
                     Icons.book,
                     Colors.green,
                     Colors.green.shade50,
@@ -537,11 +541,11 @@ class TelaDiretoria extends StatelessWidget {
                   ),
                   _buildStatCard(
                     "Ocorrências",
-                    "0",
+                    "$totalOcorrencias",
                     Icons.warning_amber_rounded,
                     Colors.amber.shade700,
                     Colors.amber.shade50,
-                    "Esta semana",
+                    "Total registrado",
                     isTrend: false,
                   ),
                 ],
@@ -562,11 +566,7 @@ class TelaDiretoria extends StatelessWidget {
                 spacing: 24,
                 runSpacing: 24,
                 children: [
-                  _buildPieChartCard(
-                    totalAlunos,
-                    alunosRegulares,
-                    alunosEmRisco,
-                  ),
+                  _buildRiscoCard(alunosPorNivel, totalAlunos),
                   _buildDetailedStatsCard(totalAlunos),
                 ],
               ),
@@ -577,8 +577,6 @@ class TelaDiretoria extends StatelessWidget {
     );
   }
 
-  // Gráfico de Barras Dinâmico (Recebe o Map calculado)
-  // Gráfico de Barras Estilizado com Grade de Fundo e Valores no Topo
   Widget _buildBarChartCard(Map<String, double> desempenho) {
     if (desempenho.isEmpty) {
       return Container(
@@ -631,7 +629,6 @@ class TelaDiretoria extends StatelessWidget {
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                // 1. Escala lateral de valores (0, 3, 6, 10)
                 const Column(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   crossAxisAlignment: CrossAxisAlignment.end,
@@ -655,12 +652,9 @@ class TelaDiretoria extends StatelessWidget {
                   ],
                 ),
                 const SizedBox(width: 12),
-
-                // 2. Área do gráfico com a grade de fundo e as barras
                 Expanded(
                   child: Stack(
                     children: [
-                      // Linhas de Grade de Fundo (Horizontais Tracejadas)
                       Column(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: List.generate(4, (index) {
@@ -683,8 +677,6 @@ class TelaDiretoria extends StatelessWidget {
                           );
                         }),
                       ),
-
-                      // Barras do Gráfico com o valor numérico no topo
                       Padding(
                         padding: const EdgeInsets.only(bottom: 4.0),
                         child: Row(
@@ -694,7 +686,6 @@ class TelaDiretoria extends StatelessWidget {
                             String turma = entry.key;
                             double media = entry.value;
 
-                            // Altura proporcional ajustada (140px de área útil para dar espaço ao texto superior)
                             double alturaPercentual = (media / 10.0).clamp(
                               0.0,
                               1.0,
@@ -703,7 +694,6 @@ class TelaDiretoria extends StatelessWidget {
                             return Column(
                               mainAxisAlignment: MainAxisAlignment.end,
                               children: [
-                                // Número da média em cima da barra
                                 Text(
                                   media.toStringAsFixed(1),
                                   style: const TextStyle(
@@ -713,7 +703,6 @@ class TelaDiretoria extends StatelessWidget {
                                   ),
                                 ),
                                 const SizedBox(height: 2),
-                                // Barra Azul com bordas arredondadas no topo
                                 Container(
                                   width: 32,
                                   height: 140 * alturaPercentual,
@@ -725,7 +714,6 @@ class TelaDiretoria extends StatelessWidget {
                                   ),
                                 ),
                                 const SizedBox(height: 8),
-                                // Nome da Turma embaixo
                                 Text(
                                   turma,
                                   style: const TextStyle(
@@ -750,7 +738,6 @@ class TelaDiretoria extends StatelessWidget {
     );
   }
 
-  // Gráfico de Linhas Dinâmico (Recebe a lista de meses)
   Widget _buildLineChartCard(List<int> valoresMensais) {
     final meses = [
       'Jan',
@@ -767,11 +754,10 @@ class TelaDiretoria extends StatelessWidget {
       'Dez',
     ];
 
-    // Descobre o maior valor para ajustar a escala visual do gráfico
     int maxValor = valoresMensais.isEmpty
         ? 10
         : valoresMensais.reduce((a, b) => a > b ? a : b);
-    if (maxValor < 50) maxValor = 50; // Mínimo de escala
+    if (maxValor < 50) maxValor = 50;
 
     return Container(
       width: 570,
@@ -803,7 +789,6 @@ class TelaDiretoria extends StatelessWidget {
                     mainAxisAlignment: MainAxisAlignment.spaceAround,
                     children: valoresMensais.asMap().entries.map((entry) {
                       int val = entry.value;
-                      // Calcula a altura proporcional ao maior valor
                       double alt = val / maxValor;
                       return Column(
                         mainAxisAlignment: MainAxisAlignment.end,
@@ -927,83 +912,18 @@ class TelaDiretoria extends StatelessWidget {
     );
   }
 
-  // Widget _buildBarChartCard() {
-  //   return Container(
-  //     width: 570,
-  //     padding: const EdgeInsets.all(24),
-  //     decoration: BoxDecoration(
-  //       color: Colors.white,
-  //       borderRadius: BorderRadius.circular(12),
-  //       border: Border.all(color: EstilosApp.border),
-  //     ),
-  //     child: const Column(
-  //       crossAxisAlignment: CrossAxisAlignment.start,
-  //       children: [
-  //         Text(
-  //           "Desempenho por Turma",
-  //           style: TextStyle(
-  //             fontSize: 18,
-  //             fontWeight: FontWeight.bold,
-  //             color: EstilosApp.textDark,
-  //           ),
-  //         ),
-  //         SizedBox(height: 24),
-  //         SizedBox(
-  //           height: 220,
-  //           child: Center(
-  //             child: Text(
-  //               "Gráfico de desempenho carregado com sucesso",
-  //               style: TextStyle(color: Colors.grey),
-  //             ),
-  //           ),
-  //         ),
-  //       ],
-  //     ),
-  //   );
-  // }
-
-  // Widget _buildLineChartCard() {
-  //   return Container(
-  //     width: 570,
-  //     padding: const EdgeInsets.all(24),
-  //     decoration: BoxDecoration(
-  //       color: Colors.white,
-  //       borderRadius: BorderRadius.circular(12),
-  //       border: Border.all(color: EstilosApp.border),
-  //     ),
-  //     child: const Column(
-  //       crossAxisAlignment: CrossAxisAlignment.start,
-  //       children: [
-  //         Text(
-  //           "Evolução de Matrículas",
-  //           style: TextStyle(
-  //             fontSize: 18,
-  //             fontWeight: FontWeight.bold,
-  //             color: EstilosApp.textDark,
-  //           ),
-  //         ),
-  //         SizedBox(height: 24),
-  //         SizedBox(
-  //           height: 220,
-  //           child: Center(
-  //             child: Text(
-  //               "Evolução mensal sincronizada",
-  //               style: TextStyle(color: Colors.grey),
-  //             ),
-  //           ),
-  //         ),
-  //       ],
-  //     ),
-  //   );
-  // }
-
-  // ============================================================
-  // GRÁFICO DE ROSCA DINÂMICO (INTEGRADO COM A I.A. DE EVASÃO)
-  // ============================================================
-  Widget _buildPieChartCard(int totalAlunos, int regulares, int emRisco) {
-    // Evita erro de divisão por zero caso o banco esteja vazio
-    double propRegulares = totalAlunos > 0 ? regulares / totalAlunos : 0.0;
-    double propRisco = totalAlunos > 0 ? emRisco / totalAlunos : 0.0;
+  // Alunos ativos por nível de risco: barra empilhada (parte do todo) e
+  // legenda com ícone, rótulo e valor — a cor nunca carrega o sentido sozinha.
+  Widget _buildRiscoCard(Map<NivelRisco, int> porNivel, int total) {
+    const ordem = [
+      NivelRisco.alto,
+      NivelRisco.medio,
+      NivelRisco.baixo,
+      NivelRisco.naoCalculado,
+    ];
+    final presentes = ordem.where((n) => (porNivel[n] ?? 0) > 0).toList();
+    String percentual(int n) =>
+        total == 0 ? '0%' : '${(n * 100 / total).toStringAsFixed(1)}%';
 
     return Container(
       width: 570,
@@ -1017,150 +937,69 @@ class TelaDiretoria extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const Text(
-            "Previsão de Evasão Escolar (IA)", // Nome mais impactante pro TCC!
+            "Previsão de Evasão Escolar (IA)",
             style: TextStyle(
               fontSize: 18,
               fontWeight: FontWeight.bold,
               color: EstilosApp.textDark,
             ),
           ),
-          const SizedBox(height: 24),
-          SizedBox(
-            height: 200,
-            child: Row(
-              children: [
-                SizedBox(
-                  width: 160,
-                  height: 160,
-                  child: Stack(
-                    alignment: Alignment.center,
-                    fit: StackFit.expand, // Expande para preencher o espaço
-                    children: [
-                      // 1. Círculo Base (Vermelho - Representa a área de evasão)
-                      CircularProgressIndicator(
-                        value: 1.0,
-                        strokeWidth: 22,
-                        backgroundColor: Colors.grey.shade100,
-                        valueColor: const AlwaysStoppedAnimation<Color>(
-                          Colors.redAccent,
-                        ),
-                      ),
-                      // 2. Círculo Sobreposto (Verde - Cobre o vermelho até o limite dos regulares)
-                      CircularProgressIndicator(
-                        value: propRegulares,
-                        strokeWidth: 22,
-                        backgroundColor: Colors.transparent,
-                        valueColor: const AlwaysStoppedAnimation<Color>(
-                          Color(0xFF10B981),
-                        ),
-                      ),
-                      // Textos no centro da rosca
-                      Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Text(
-                            "$totalAlunos",
-                            style: const TextStyle(
-                              fontSize: 22,
-                              fontWeight: FontWeight.bold,
-                              color: EstilosApp.textDark,
-                            ),
-                          ),
-                          const Text(
-                            "Total",
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: EstilosApp.textDark,
-                            ),
+          const SizedBox(height: 4),
+          Text(
+            "$total alunos ativos por nível de risco",
+            style: const TextStyle(fontSize: 13, color: EstilosApp.textDark),
+          ),
+          const SizedBox(height: 20),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(4),
+            child: SizedBox(
+              height: 14,
+              child: total == 0
+                  ? Container(color: Colors.grey.shade100)
+                  : Row(
+                      children: [
+                        for (var i = 0; i < presentes.length; i++) ...[
+                          if (i > 0) const SizedBox(width: 2),
+                          Expanded(
+                            flex: porNivel[presentes[i]]!,
+                            child: Container(color: presentes[i].cor),
                           ),
                         ],
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 32),
-
-                // Legendas dinâmicas ao lado do gráfico
-                Expanded(
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      _buildPieLegendItem(
-                        "Regular / Baixo Risco",
-                        "$regulares (${(propRegulares * 100).toStringAsFixed(1)}%)",
-                        const Color(0xFF10B981),
-                        propRegulares,
-                      ),
-                      const SizedBox(height: 16),
-                      _buildPieLegendItem(
-                        "Atenção / Alto Risco",
-                        "$emRisco (${(propRisco * 100).toStringAsFixed(1)}%)",
-                        Colors.redAccent,
-                        propRisco,
-                      ),
-                    ],
-                  ),
-                ),
-              ],
+                      ],
+                    ),
             ),
           ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildPieLegendItem(
-    String label,
-    String value,
-    Color color,
-    double percentage,
-  ) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Row(
-              children: [
-                Container(
-                  width: 10,
-                  height: 10,
-                  decoration: BoxDecoration(
-                    color: color,
-                    shape: BoxShape.circle,
+          const SizedBox(height: 20),
+          for (final nivel in ordem)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: Row(
+                children: [
+                  Icon(nivel.icone, size: 18, color: nivel.cor),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      nivel.rotulo,
+                      style: const TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w500,
+                        color: EstilosApp.textDark,
+                      ),
+                    ),
                   ),
-                ),
-                const SizedBox(width: 8),
-                Text(
-                  label,
-                  style: const TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w500,
-                    color: EstilosApp.textDark,
+                  Text(
+                    "${porNivel[nivel] ?? 0} (${percentual(porNivel[nivel] ?? 0)})",
+                    style: const TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.bold,
+                      color: EstilosApp.textDark,
+                    ),
                   ),
-                ),
-              ],
-            ),
-            Text(
-              value,
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.bold,
-                color: color,
+                ],
               ),
             ),
-          ],
-        ),
-        const SizedBox(height: 6),
-        LinearProgressIndicator(
-          value: percentage,
-          backgroundColor: Colors.grey.shade100,
-          valueColor: AlwaysStoppedAnimation<Color>(color),
-          minHeight: 6,
-        ),
-      ],
+        ],
+      ),
     );
   }
 
@@ -1250,190 +1089,7 @@ class TelaDiretoria extends StatelessWidget {
     );
   }
 
-  Widget _buildRecentActivitySection() {
-    return Container(
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: EstilosApp.border),
-      ),
-      child: const Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Padding(
-            padding: EdgeInsets.all(20.0),
-            child: Text(
-              "Atividades Recentes",
-              style: TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.bold,
-                color: EstilosApp.textDark,
-              ),
-            ),
-          ),
-          Divider(height: 1),
-          ListTile(
-            leading: Icon(Icons.sync, color: Colors.blue),
-            title: Text("Sincronizado com o Firestore"),
-            subtitle: Text(
-              "Dados obtidos em tempo real através da classe BancoDados",
-            ),
-            trailing: Text("Agora", style: TextStyle(color: Colors.grey)),
-          ),
-        ],
-      ),
-    );
-  }
-
-  // ================= 2. ALUNOS (DINÂMICO DO FIRESTORE) =================
-  Widget _buildAlunosView() {
-    return FutureBuilder<List<Aluno>>(
-      future: bancoDados.listarAlunos(),
-      builder: (context, snapshot) {
-        if (snapshot.connectionState == ConnectionState.waiting) {
-          return const Center(
-            child: CircularProgressIndicator(color: EstilosApp.primary),
-          );
-        }
-
-        List<Aluno> alunos = snapshot.data ?? [];
-
-        return SingleChildScrollView(
-          padding: const EdgeInsets.all(32),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  const Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        "Gerenciamento de Alunos",
-                        style: TextStyle(
-                          fontSize: 26,
-                          fontWeight: FontWeight.bold,
-                          color: EstilosApp.textDark,
-                        ),
-                      ),
-                      SizedBox(height: 4),
-                      Text(
-                        "Alunos sincronizados via BancoDados",
-                        style: TextStyle(color: EstilosApp.textDark),
-                      ),
-                    ],
-                  ),
-                  ElevatedButton.icon(
-                    onPressed: () {},
-                    icon: const Icon(Icons.add, color: Colors.white),
-                    label: const Text(
-                      "Novo Aluno",
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFF6366F1),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 12,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 24),
-              Container(
-                width: double.infinity,
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: EstilosApp.border),
-                ),
-                child: alunos.isEmpty
-                    ? const Padding(
-                        padding: EdgeInsets.all(32.0),
-                        child: Center(
-                          child: Text(
-                            "Nenhum aluno cadastrado no banco de dados.",
-                            style: TextStyle(color: Colors.grey),
-                          ),
-                        ),
-                      )
-                    : DataTable(
-                        headingRowColor: WidgetStateProperty.all(
-                          const Color(0xFFF8FAFC),
-                        ),
-                        columns: const [
-                          DataColumn(
-                            label: Text(
-                              "Nome",
-                              style: TextStyle(fontWeight: FontWeight.bold),
-                            ),
-                          ),
-                          DataColumn(
-                            label: Text(
-                              "Matrícula",
-                              style: TextStyle(fontWeight: FontWeight.bold),
-                            ),
-                          ),
-                          DataColumn(
-                            label: Text(
-                              "E-mail",
-                              style: TextStyle(fontWeight: FontWeight.bold),
-                            ),
-                          ),
-                          DataColumn(
-                            label: Text(
-                              "Frequência",
-                              style: TextStyle(fontWeight: FontWeight.bold),
-                            ),
-                          ),
-                          DataColumn(
-                            label: Text(
-                              "Ações",
-                              style: TextStyle(fontWeight: FontWeight.bold),
-                            ),
-                          ),
-                        ],
-                        rows: alunos.map((aluno) {
-                          return DataRow(
-                            cells: [
-                              DataCell(
-                                Text(
-                                  aluno.getNomeCompleto,
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w500,
-                                  ),
-                                ),
-                              ),
-                              DataCell(Text(aluno.getMatricula.toString())),
-                              DataCell(Text(aluno.email ?? '')),
-                              DataCell(Text("${aluno.getFrequencia}%")),
-                              DataCell(
-                                TextButton(
-                                  onPressed: () {},
-                                  child: const Text(
-                                    "Ver Detalhes",
-                                    style: TextStyle(color: Color(0xFF6366F1)),
-                                  ),
-                                ),
-                              ),
-                            ],
-                          );
-                        }).toList(),
-                      ),
-              ),
-            ],
-          ),
-        );
-      },
-    );
-  }
-
-  // ================= 3. PROFESSORES / FUNCIONÁRIOS (DINÂMICO E INTEGRADO) =================
+  // ================= 3. PROFESSORES / FUNCIONÁRIOS =================
   Widget _buildProfessoresView() {
     return FutureBuilder<List<Map<String, dynamic>>>(
       future: bancoDados.listarTodosFuncionariosCompletos(),

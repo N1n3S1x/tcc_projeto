@@ -1,5 +1,10 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart';
+import 'package:sistema_tcc_final/service/Model/aluno/aluno.dart';
+import 'package:sistema_tcc_final/service/risco_evasao.dart';
+
+/// Situação de um aluno numa chamada (aula).
+enum Presenca { presente, falta, justificada }
 
 class ProfessorService {
   final FirebaseFirestore _db = FirebaseFirestore.instance;
@@ -7,6 +12,7 @@ class ProfessorService {
   static const String colecaoAlunos = 'alunos';
   static const String colecaoProfessores = 'professores';
   static const String subColecaoDisciplinas = 'disciplinas';
+  static const String colecaoChamadas = 'chamadas';
 
   /// Busca a lista de disciplinas que o professor leciona a partir do perfil dele no Firestore
   Future<List<String>> buscarDisciplinasDoProfessor(String uidProfessor) async {
@@ -231,6 +237,118 @@ class ProfessorService {
       });
       return true;
     } catch (e) {
+      return false;
+    }
+  }
+
+  // Frequência
+
+  /// Alunos ativos da turma, com os contadores de frequência atuais.
+  Future<List<Aluno>> buscarAlunosAtivosDaTurma(String turma) async {
+    final snap = await _db
+        .collection(colecaoAlunos)
+        .where('turma', isEqualTo: turma)
+        .get();
+    final alunos = snap.docs
+        .map((doc) => Aluno.fromMap(doc.data(), doc.id))
+        .where((a) => a.estaAtivo)
+        .toList();
+    alunos.sort((a, b) => a.getNomeCompleto.compareTo(b.getNomeCompleto));
+    return alunos;
+  }
+
+  static String _idChamada(String turma, String disciplina, DateTime data) {
+    String limpar(String texto) => texto
+        .toLowerCase()
+        .replaceAll(RegExp(r'[^a-z0-9]+'), '-')
+        .replaceAll(RegExp(r'^-|-$'), '');
+    final dia =
+        '${data.year}-${data.month.toString().padLeft(2, '0')}-${data.day.toString().padLeft(2, '0')}';
+    return '${limpar(turma)}_${limpar(disciplina)}_$dia';
+  }
+
+  /// Presenças já registradas na chamada (vazio se ainda não houver).
+  Future<Map<String, Presenca>> buscarChamada({
+    required String turma,
+    required String disciplina,
+    required DateTime data,
+  }) async {
+    final doc = await _db
+        .collection(colecaoChamadas)
+        .doc(_idChamada(turma, disciplina, data))
+        .get();
+    final presencas = Map<String, dynamic>.from(doc.data()?['presencas'] ?? {});
+    return {
+      for (final e in presencas.entries)
+        e.key: Presenca.values.byName(e.value.toString()),
+    };
+  }
+
+  /// Grava a chamada e atualiza, numa única transação, os contadores de cada
+  /// aluno (aulas, faltas e frequência). Salvar de novo a mesma chamada só
+  /// aplica a diferença, sem contar a aula duas vezes.
+  Future<bool> registrarChamada({
+    required String turma,
+    required String disciplina,
+    required DateTime data,
+    required Map<String, Presenca> presencas,
+    required String professorUid,
+  }) async {
+    final refChamada = _db
+        .collection(colecaoChamadas)
+        .doc(_idChamada(turma, disciplina, data));
+    try {
+      await _db.runTransaction((tx) async {
+        // Todas as leituras antes das escritas (regra das transações)
+        final snapChamada = await tx.get(refChamada);
+        final anteriores = Map<String, dynamic>.from(
+          snapChamada.data()?['presencas'] ?? {},
+        );
+        final alunos = <String, DocumentSnapshot<Map<String, dynamic>>>{};
+        for (final id in presencas.keys) {
+          alunos[id] = await tx.get(_db.collection(colecaoAlunos).doc(id));
+        }
+
+        tx.set(refChamada, {
+          'turma': turma,
+          'disciplina': disciplina,
+          'data': Timestamp.fromDate(DateTime(data.year, data.month, data.day)),
+          'professorUid': professorUid,
+          'presencas': {for (final e in presencas.entries) e.key: e.value.name},
+          'atualizadoEm': FieldValue.serverTimestamp(),
+        });
+
+        for (final entrada in presencas.entries) {
+          final dados = alunos[entrada.key]!.data();
+          if (dados == null) continue;
+          final antes = anteriores[entrada.key]?.toString();
+          final agora = entrada.value.name;
+          int contador(String campo) => (dados[campo] as num?)?.toInt() ?? 0;
+          int vale(String? status, Set<String> conta) =>
+              conta.contains(status) ? 1 : 0;
+
+          final aulas = contador('aulasRegistradas') + (antes == null ? 1 : 0);
+          final faltas =
+              contador('faltas') +
+              vale(agora, {'falta', 'justificada'}) -
+              vale(antes, {'falta', 'justificada'});
+          final justificadas =
+              contador('faltasJustificadas') +
+              vale(agora, {'justificada'}) -
+              vale(antes, {'justificada'});
+
+          tx.update(alunos[entrada.key]!.reference, {
+            'aulasRegistradas': aulas,
+            'faltas': faltas,
+            'faltasJustificadas': justificadas,
+            'frequencia': frequenciaPercentual(aulas, faltas),
+            'frequenciaAtualizadaEm': FieldValue.serverTimestamp(),
+          });
+        }
+      });
+      return true;
+    } catch (e) {
+      if (kDebugMode) print("❌ Erro ao registrar chamada: $e");
       return false;
     }
   }

@@ -45,3 +45,16 @@ app.*.map.json
 /android/app/release
 
 chave_firebase.json
+# Python (pasta ia/)
+__pycache__/
+.venv/
+ia/dados/publicos/
+
+# Firebase: cache local do deploy e logs do emulador
+.firebase/
+firebase-debug.log
+firestore-debug.log
+ui-debug.log
+
+# Testes das regras do Firestore (Node)
+testes_regras/node_modules/

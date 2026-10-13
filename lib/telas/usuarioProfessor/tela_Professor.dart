@@ -1,7 +1,10 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:sistema_tcc_final/api/api_ia.dart';
+import 'package:sistema_tcc_final/service/Model/DataBase/bancoDados.dart';
 import 'package:sistema_tcc_final/telas/tela_login.dart';
+import 'package:sistema_tcc_final/telas/usuarioProfessor/frequencia_view.dart';
 
 // AJUSTE ESTES IMPORTS CONFORME O SEU PROJETO
 import 'package:sistema_tcc_final/service/Model/professor/professor.dart';
@@ -9,7 +12,6 @@ import 'package:sistema_tcc_final/telas/usuarioProfessor/acoes/professorServices
 // import 'package:sistema_tcc_final/service/professor_service.dart';
 import 'package:sistema_tcc_final/utils/estilos_app.dart';
 import 'package:sistema_tcc_final/widgets/buttons/bortaoSair.dart';
-import 'package:sistema_tcc_final/widgets/buttons/botaosair.dart';
 import 'package:sistema_tcc_final/widgets/navegador_telas.dart';
 
 // ============================================================================
@@ -38,6 +40,8 @@ class _TelaProfessorState extends State<TelaProfessor> {
         return LancarAtividadesView(professor: professorData);
       case 2:
         return OcorrenciasView(professor: professorData);
+      case 3:
+        return FrequenciaView(professor: professorData);
       default:
         return const SizedBox.shrink();
     }
@@ -196,6 +200,12 @@ class _TelaProfessorState extends State<TelaProfessor> {
             icone: Icons.error_outline,
             titulo: "Ocorrências",
             index: 2,
+            isMobile: isMobile,
+          ),
+          _construirItemMenu(
+            icone: Icons.fact_check_outlined,
+            titulo: "Frequência",
+            index: 3,
             isMobile: isMobile,
           ),
 
@@ -360,6 +370,7 @@ class _TelaProfessorState extends State<TelaProfessor> {
               "Lançar Notas",
               "Lançar Atividades",
               "Ocorrências",
+              "Frequência",
             ][_abaSelecionada],
             style: const TextStyle(
               fontSize: 20,
@@ -476,8 +487,9 @@ class _LancarNotasViewState extends State<LancarNotasView> {
   Future<void> _carregarAlunos() async {
     if (_disciplinaSelecionada == null ||
         _turmaSelecionada == null ||
-        _turmaSelecionada == "Nenhuma turma vinculada")
+        _turmaSelecionada == "Nenhuma turma vinculada") {
       return;
+    }
 
     setState(() => _isLoadingTabela = true);
 
@@ -506,13 +518,15 @@ class _LancarNotasViewState extends State<LancarNotasView> {
 
   Future<void> _salvarTodasNotas() async {
     if (_disciplinaSelecionada == null ||
-        _turmaSelecionada == "Nenhuma turma vinculada")
+        _turmaSelecionada == "Nenhuma turma vinculada") {
       return;
+    }
     FocusScope.of(context).unfocus();
 
     setState(() => _isLoadingTabela = true);
     bool sucessoGeral = true;
     int indexBim = getIndexBimestre();
+    final List<String> alterados = [];
 
     for (var aluno in _alunosCarregados) {
       String uidAluno = aluno['uid'];
@@ -531,8 +545,25 @@ class _LancarNotasViewState extends State<LancarNotasView> {
           novaNota: novaNota,
           notasAtuais: arrayDeNotasAtual,
         );
-        if (!salvo) sucessoGeral = false;
+        if (salvo) {
+          alterados.add(uidAluno);
+        } else {
+          sucessoGeral = false;
+        }
       }
+    }
+
+    // Nota mudou: atualiza a média geral e pede à API o recálculo do risco
+    String avisoIA = '';
+    if (alterados.isNotEmpty) {
+      final banco = BancoDados();
+      for (final uid in alterados) {
+        await banco.recalcularMediaGeral(uid);
+      }
+      final resumo = await ApiIA.recalcularRiscos(alunoIds: alterados);
+      avisoIA = resumo == null
+          ? ' O risco será recalculado quando a API de IA responder.'
+          : ' Risco recalculado para ${resumo['processados']} aluno(s).';
     }
 
     await _carregarAlunos();
@@ -542,8 +573,8 @@ class _LancarNotasViewState extends State<LancarNotasView> {
         SnackBar(
           content: Text(
             sucessoGeral
-                ? 'Todas as notas foram salvas com sucesso!'
-                : 'Erro ao salvar algumas notas.',
+                ? 'Todas as notas foram salvas com sucesso!$avisoIA'
+                : 'Erro ao salvar algumas notas.$avisoIA',
           ),
           backgroundColor: sucessoGeral ? Colors.green : Colors.red,
         ),

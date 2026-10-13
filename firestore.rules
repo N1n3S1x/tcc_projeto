@@ -1,0 +1,153 @@
+rules_version = '2';
+
+// Regras de segurança do Sistema de Apoio à Decisão (TCC).
+//
+// 1. Nada é público: todo acesso exige login.
+// 2. O perfil vem do custom claim `perfil` (definido só pelo Admin SDK) ou, se
+//    ainda não houver claim, de DBSistemaTCC/{uid}.perfil. Ninguém consegue se
+//    promover: o próprio usuário não altera o campo `perfil`.
+// 3. Os campos de risco de evasão são gravados SOMENTE pela API de IA (Admin SDK,
+//    que não passa por estas regras). O app apenas lê.
+//
+// Testes: testes_regras/ (rodam no emulador do Firestore).
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ------------------------------------------------------------------
+    // Perfis
+    // ------------------------------------------------------------------
+    function logado() {
+      return request.auth != null;
+    }
+
+    function docUsuario() {
+      return /databases/$(database)/documents/DBSistemaTCC/$(request.auth.uid);
+    }
+
+    // O campo `perfil` já foi gravado com variações ("direcao", "Diretor"...).
+    function perfil() {
+      return !logado() ? ''
+        : request.auth.token.get('perfil', '') != '' ? request.auth.token.get('perfil', '')
+        : exists(docUsuario()) ? get(docUsuario()).data.get('perfil', '').lower()
+        : '';
+    }
+
+    function DIRECAO() {
+      return ['direcao', 'direção', 'diretor', 'diretora', 'diretoria'];
+    }
+
+    function GESTAO() {
+      return DIRECAO().concat(['secretaria', 'secretário', 'secretario', 'secretária',
+        'coordenacao', 'coordenação', 'coordenador', 'coordenadora']);
+    }
+
+    function PROFESSOR() {
+      return ['professor', 'professora'];
+    }
+
+    function ehDirecao() { return perfil() in DIRECAO(); }
+    function ehGestao() { return perfil() in GESTAO(); }
+    function ehProfessor() { return perfil() in PROFESSOR(); }
+    function ehEquipe() { return perfil() in GESTAO().concat(PROFESSOR()); }
+    function ehDono(uid) { return logado() && request.auth.uid == uid; }
+
+    function alterou() {
+      return request.resource.data.diff(resource.data).affectedKeys();
+    }
+
+    // Resultado da IA: só a API grava
+    function camposDaIA() {
+      return ['riscoEvasao', 'classificacaoRisco', 'fatoresRisco', 'perfilRisco',
+        'motivoRisco', 'versaoModelo', 'riscoAtualizadoEm', 'desfechoAprendido'];
+    }
+
+    // O que o professor pode atualizar no aluno: chamada e média das notas
+    function camposDoProfessor() {
+      return ['aulasRegistradas', 'faltas', 'faltasJustificadas', 'frequencia',
+        'frequenciaAtualizadaEm', 'notaMediaGeral', 'notaAtualizadaEm'];
+    }
+
+    // ------------------------------------------------------------------
+    // Usuários (perfil de acesso)
+    // ------------------------------------------------------------------
+    match /DBSistemaTCC/{uid} {
+      allow read: if ehDono(uid) || ehGestao();
+      // Auto-cadastro só como aluno; perfis de equipe vêm da direção ou do Admin SDK
+      allow create: if (ehDono(uid)
+                        && request.resource.data.get('perfil', '').lower() in ['aluno', 'aluna'])
+                    || ehDirecao();
+      allow update: if (ehDono(uid) && !alterou().hasAny(['perfil'])) || ehDirecao();
+      allow delete: if ehDirecao();
+    }
+
+    match /professores/{uid} {
+      allow read: if ehDono(uid) || ehGestao();
+      allow write: if ehGestao();
+    }
+
+    match /funcionarios/{uid} {
+      allow read: if ehDono(uid) || ehGestao();
+      allow write: if ehGestao();
+    }
+
+    // ------------------------------------------------------------------
+    // Alunos (dados de menores: CPF, notas, renda, ocorrências)
+    // ------------------------------------------------------------------
+    match /alunos/{alunoId} {
+      allow read: if ehEquipe() || ehDono(alunoId);
+      allow create: if ehGestao() && !request.resource.data.keys().hasAny(camposDaIA());
+      allow update: if (ehGestao() && !alterou().hasAny(camposDaIA()))
+                    || (ehProfessor() && alterou().hasOnly(camposDoProfessor()));
+      allow delete: if ehDirecao();
+
+      match /disciplinas/{disciplina} {
+        allow read: if ehEquipe() || ehDono(alunoId);
+        allow write: if ehProfessor() || ehGestao();
+      }
+
+      // Auditoria das predições (quem pediu, entrada, versão do modelo)
+      match /historicoRisco/{registro} {
+        allow read: if ehGestao();
+        allow write: if false;
+      }
+    }
+
+    match /chamadas/{chamada} {
+      allow read: if ehEquipe();
+      allow create, update: if ehProfessor() || ehGestao();
+      allow delete: if ehGestao();
+    }
+
+    match /ocorrencias/{ocorrencia} {
+      allow read: if ehGestao() || (ehProfessor() && resource.data.professorUid == request.auth.uid);
+      allow create: if ehGestao()
+                    || (ehProfessor() && request.resource.data.professorUid == request.auth.uid);
+      allow update, delete: if ehGestao();
+    }
+
+    match /atividades/{atividade} {
+      allow read: if logado();
+      allow create: if ehGestao()
+                    || (ehProfessor() && request.resource.data.professorUid == request.auth.uid);
+      allow update, delete: if ehGestao()
+                    || (ehProfessor() && resource.data.professorUid == request.auth.uid);
+    }
+
+    match /matriculas/{matricula} {
+      allow read, write: if ehGestao();
+    }
+
+    // ------------------------------------------------------------------
+    // Somente leitura para a gestão (gravados pela API ou legados)
+    // ------------------------------------------------------------------
+    match /modelos_ia/{documento} {
+      allow read: if ehGestao();
+      allow write: if false;
+    }
+
+    match /estatisticas/{documento} {
+      allow read: if ehGestao();
+      allow write: if false;
+    }
+  }
+}

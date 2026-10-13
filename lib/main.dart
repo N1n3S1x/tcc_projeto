@@ -6,8 +6,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
-import 'package:sistema_tcc_final/telas/Test/tela_criar_usuarios.dart';
-import 'package:sistema_tcc_final/telas/Test/tela_teste_firebase.dart';
+import 'package:sistema_tcc_final/api/api_ia.dart';
 
 import 'firebase_options.dart';
 import 'telas/tela_login.dart';
@@ -27,6 +26,10 @@ void main() {
         options: DefaultFirebaseOptions.currentPlatform,
       );
       print("✅ SUCESSO: Firebase foi inicializado corretamente!");
+
+      // A API de IA no Render hiberna sem uso e leva ~40 s para acordar:
+      // dispara o "acordar" já na abertura, sem esperar a resposta.
+      unawaited(ApiIA.acordar());
 
       runApp(const MyApp());
       print("--- DEBUG: Ponto de Controle 3 -> runApp() executado.");

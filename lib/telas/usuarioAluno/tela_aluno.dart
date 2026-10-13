@@ -1,9 +1,6 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
-import 'package:sistema_tcc_final/telas/tela_login.dart';
 import 'package:sistema_tcc_final/widgets/buttons/bortaoSair.dart';
-import 'package:sistema_tcc_final/widgets/buttons/botaosair.dart';
-import 'package:sistema_tcc_final/widgets/navegador_telas.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 // import 'package:firebase_auth/firebase_auth.dart'; // Quando for usar login real
 
@@ -633,7 +630,7 @@ class ImportantInfoWidget extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       decoration: BoxDecoration(
-        color: EstilosApp.lightBlueBg ?? Colors.blue[50], // Fallback preventivo
+        color: EstilosApp.lightBlueBg,
         borderRadius: BorderRadius.circular(12),
       ),
       padding: const EdgeInsets.all(20.0),

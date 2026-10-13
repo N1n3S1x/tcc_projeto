@@ -1,5 +1,8 @@
+// ATENÇÃO: com as regras de segurança (firestore.rules), um usuário não pode
+// dar a si mesmo um perfil de equipe, então esta tela só consegue criar alunos.
+// Para criar as contas de teste de todos os perfis, use o script com a chave
+// de serviço:  cd ia && python criar_usuarios_teste.py
 import 'package:flutter/material.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:sistema_tcc_final/service/Model/DataBase/autenticacao/authServices.dart';
 import 'package:sistema_tcc_final/service/Model/DataBase/bancoDados.dart';
