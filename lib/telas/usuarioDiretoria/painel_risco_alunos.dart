@@ -612,6 +612,14 @@ class _PainelRiscoAlunosState extends State<PainelRiscoAlunos> {
               ),
           ],
         ),
+        if ((contagem?.semSituacao ?? 0) > 0) ...[
+          const SizedBox(height: 8),
+          Text(
+            "${contagem!.semSituacao} aluno(s) sem situação de matrícula registrada (cadastros antigos) "
+            "não aparecem nesta lista. Use \"Recalcular riscos\" para corrigi-los.",
+            style: const TextStyle(fontSize: 12, color: Color(0xFFB45309)),
+          ),
+        ],
         if ((contagem?.semResultado ?? 0) > 0) ...[
           const SizedBox(height: 8),
           Text(

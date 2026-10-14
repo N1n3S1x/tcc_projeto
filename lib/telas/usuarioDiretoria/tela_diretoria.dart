@@ -486,6 +486,7 @@ class _TelaDiretoriaState extends State<TelaDiretoria> {
         int totalOcorrencias = indicadores?.ocorrencias ?? 0;
         List<int> evolucaoMatriculas = indicadores?.matriculasPorMes ?? [];
         int totalAlunos = indicadores?.risco.total ?? 0;
+        final semSituacao = indicadores?.risco.semSituacao ?? 0;
         final Map<NivelRisco, int> alunosPorNivel = {
           ...?indicadores?.risco.porNivel,
           // Alunos ainda sem resultado da IA contam como "Não calculado"
@@ -509,6 +510,7 @@ class _TelaDiretoriaState extends State<TelaDiretoria> {
               desempenhoTurmas: desempenhoTurmas,
               evolucaoMatriculas: evolucaoMatriculas,
               alunosPorNivel: alunosPorNivel,
+              semSituacao: semSituacao,
             );
           },
         );
@@ -526,6 +528,7 @@ class _TelaDiretoriaState extends State<TelaDiretoria> {
     required Map<String, double> desempenhoTurmas,
     required List<int> evolucaoMatriculas,
     required Map<NivelRisco, int> alunosPorNivel,
+    required int semSituacao,
   }) {
     return SingleChildScrollView(
       padding: EdgeInsets.all(margem),
@@ -571,7 +574,9 @@ class _TelaDiretoriaState extends State<TelaDiretoria> {
                 Icons.people,
                 Colors.blue,
                 Colors.blue.shade50,
-                "Ativos",
+                semSituacao > 0
+                    ? "Ativos · $semSituacao sem situação registrada"
+                    : "Ativos",
                 isTrend: true,
               ),
               _buildStatCard(

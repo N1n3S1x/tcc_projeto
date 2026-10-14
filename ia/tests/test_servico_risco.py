@@ -87,6 +87,15 @@ class TestGravacaoSoDoQueMudou(unittest.TestCase):
         gravado = {**self.doc, **self.resultado.campos_aluno(), "nomeBusca": "ana julia"}
         self.assertEqual(preparar_gravacao(gravado, self.resultado, "u1"), (None, None))
 
+    def test_cadastro_antigo_sem_situacao_vira_ativo(self):
+        antigo = {k: v for k, v in self.doc.items() if k != "statusMatricula"}
+        gravado = {**antigo, **self.resultado.campos_aluno(), "nomeBusca": "ana julia"}
+        campos, historico = preparar_gravacao(gravado, self.resultado, "u1")
+        self.assertEqual(campos, {"statusMatricula": "Ativo"})
+        self.assertIsNone(historico)
+        transferido = {**gravado, "statusMatricula": "Transferido"}
+        self.assertNotIn("statusMatricula", preparar_gravacao(transferido, self.resultado, "u1")[0] or {})
+
     def test_score_muda_no_mesmo_nivel_sem_historico(self):
         gravado = {**self.doc, **self.resultado.campos_aluno(), "nomeBusca": "ana julia", "riscoEvasao": 0.99}
         campos, historico = preparar_gravacao(gravado, self.resultado, "u1")

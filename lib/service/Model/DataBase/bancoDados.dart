@@ -228,17 +228,26 @@ class BancoDados implements FonteAlunos {
   @override
   Future<ContagemRisco> contarPorNivel(FiltroAlunos filtro) async {
     final base = _alunosFiltrados(filtro);
+    // Mesmo filtro de turma, sem o de situação: mostra quem está sem situação
+    final todos = _alunosFiltrados(filtro.copiar(somenteAtivos: false));
     final resultados = await Future.wait([
       _contar(base),
       for (final nivel in NivelRisco.values)
         _contar(base.where('classificacaoRisco', isEqualTo: nivel.rotulo)),
+      if (filtro.somenteAtivos) ...[
+        _contar(todos),
+        _contar(todos.where('statusMatricula', whereIn: StatusMatricula.todos)),
+      ],
     ]);
+    final n = NivelRisco.values.length;
     return ContagemRisco(
       total: resultados.first,
       porNivel: {
-        for (var i = 0; i < NivelRisco.values.length; i++)
-          NivelRisco.values[i]: resultados[i + 1],
+        for (var i = 0; i < n; i++) NivelRisco.values[i]: resultados[i + 1],
       },
+      semSituacao: filtro.somenteAtivos
+          ? resultados[n + 1] - resultados[n + 2]
+          : 0,
     );
   }
 

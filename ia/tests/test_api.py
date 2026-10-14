@@ -34,6 +34,9 @@ class TestAPI(unittest.TestCase):
                        "frequencia": 45.0, "notaMediaGeral": 3.5, "faixaRenda": "baixa"},
                 "a4": {"nome": "Duda", "turma": "8º Ano B", "statusMatricula": "Transferido",
                        "frequencia": 90.0, "notaMediaGeral": 8.0, "faixaRenda": "alta"},
+                # Cadastro antigo, de antes do campo statusMatricula existir
+                "a5": {"nome": "Edu", "turma": "9º Ano A", "frequencia": 95.0,
+                       "notaMediaGeral": 9.0, "faixaRenda": "media"},
             },
             usuarios=PERFIS,
         )
@@ -80,7 +83,7 @@ class TestAPI(unittest.TestCase):
         self.assertEqual(self.repo.historico["a1"][0]["solicitadoPor"], "u-prof")
         self.assertEqual(self.repo.historico["a1"][0]["para"], "Alto")
         # Resumo da turma atualizado no servidor (o app não precisa baixar os alunos)
-        self.assertEqual(self.repo.resumos["9o-ano-a"]["alunosAtivos"], 2)
+        self.assertEqual(self.repo.resumos["9o-ano-a"]["alunosAtivos"], 2)  # a5 ainda sem situação
         self.assertEqual(self.repo.resumos["9o-ano-a"]["media"], 3.0)
 
     def test_sem_mudanca_nada_e_regravado(self):
@@ -102,9 +105,9 @@ class TestAPI(unittest.TestCase):
     def test_recalculo_em_lote(self):
         self.assertEqual(self.cliente.post("/alunos/risco/recalcular", json={}, headers=cabecalho("t-prof")).status_code, 403)
         resposta = self.cliente.post("/alunos/risco/recalcular", json={"turma": "9º Ano A"}, headers=cabecalho("t-prof"))
-        self.assertEqual(resposta.json()["processados"], 2)
+        self.assertEqual(resposta.json()["processados"], 3)
         resposta = self.cliente.post("/alunos/risco/recalcular", json={}, headers=cabecalho("t-dir"))
-        self.assertEqual(resposta.json()["processados"], 4)
+        self.assertEqual(resposta.json()["processados"], 5)
         segunda = self.cliente.post("/alunos/risco/recalcular", json={}, headers=cabecalho("t-dir")).json()
         self.assertEqual(segunda["alterados"], 0)
 
@@ -116,8 +119,11 @@ class TestAPI(unittest.TestCase):
         self.app.state.thread_recalculo.join(timeout=60)
         estado = self.cliente.get("/alunos/risco/recalcular-todos", headers=cabecalho("t-sec")).json()
         self.assertEqual(estado["estado"], "concluido", estado)
-        self.assertEqual((estado["total"], estado["processados"]), (4, 4))
+        self.assertEqual((estado["total"], estado["processados"]), (5, 5))
         self.assertEqual(set(self.repo.resumos), {"9o-ano-a"})  # 8º Ano B não tem ativos; turma extinta some
+        # O cadastro antigo ganhou a situação e passou a contar como ativo da turma
+        self.assertEqual(self.repo.alunos["a5"]["statusMatricula"], "Ativo")
+        self.assertEqual(self.repo.resumos["9o-ano-a"]["alunosAtivos"], 3)
 
     def test_desfecho_e_aprendido_uma_unica_vez(self):
         self.assertEqual(self.cliente.post("/alunos/a3/desfecho", headers=cabecalho("t-prof")).status_code, 403)

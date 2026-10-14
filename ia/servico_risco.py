@@ -83,6 +83,9 @@ def preparar_gravacao(doc: dict, resultado: "ResultadoRisco", solicitado_por: st
       diária quase nunca muda o nível de risco: isso evita milhares de gravações).
     - O histórico só ganha uma entrada quando o NÍVEL muda (ex.: Médio -> Alto).
     - Mantém `nomeBusca` (usado na busca por nome do painel) em dia.
+    - Cadastros antigos sem `statusMatricula` passam a ter "Ativo": o Firestore
+      ignora documentos sem o campo nas consultas filtradas por situação, e eles
+      sumiam do painel e das contagens.
     """
     novos = resultado.campos_aluno()
     mudou = any(doc.get(c, _AUSENTE) != novos[c] for c in CAMPOS_RESULTADO)
@@ -90,6 +93,8 @@ def preparar_gravacao(doc: dict, resultado: "ResultadoRisco", solicitado_por: st
     busca = pp.normalizar_busca(doc.get("nome"))
     if busca and doc.get("nomeBusca") != busca:
         campos["nomeBusca"] = busca
+    if not doc.get("statusMatricula"):
+        campos["statusMatricula"] = "Ativo"
     historico = None
     if mudou and doc.get("classificacaoRisco") != novos["classificacaoRisco"]:
         historico = {

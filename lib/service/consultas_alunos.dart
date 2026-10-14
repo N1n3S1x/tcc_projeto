@@ -46,7 +46,15 @@ class ContagemRisco {
   final int total;
   final Map<NivelRisco, int> porNivel;
 
-  const ContagemRisco({required this.total, required this.porNivel});
+  /// Cadastros sem `statusMatricula` (antigos): o Firestore não os inclui nas
+  /// consultas filtradas por situação, então ficam fora da lista e das contagens.
+  final int semSituacao;
+
+  const ContagemRisco({
+    required this.total,
+    required this.porNivel,
+    this.semSituacao = 0,
+  });
 
   /// Alunos ainda sem nenhum resultado da IA (cadastros antigos, por exemplo).
   int get semResultado =>
