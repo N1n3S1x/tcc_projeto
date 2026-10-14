@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:sistema_tcc_final/service/Model/secretaria/secretaria.dart';
 import 'package:sistema_tcc_final/telas/tela_login.dart';
 import 'package:sistema_tcc_final/telas/usuarioScretaria/secretariaServices.dart';
+import 'package:sistema_tcc_final/service/escola.dart';
 import 'package:sistema_tcc_final/service/risco_evasao.dart';
 import 'package:sistema_tcc_final/utils/estilos_app.dart';
 import 'package:sistema_tcc_final/widgets/buttons/bortaoSair.dart';
@@ -451,22 +452,9 @@ class _TelaSecretariaState extends State<TelaSecretaria> {
   bool _isSaving = false;
   final TextEditingController _searchTermController = TextEditingController();
 
-  final List<String> _listaTurmas = [
-    "1º Ano A",
-    "1º Ano B",
-    "2º Ano A",
-    "2º Ano B",
-    "3º Ano A",
-    "3º Ano B",
-    "4º Ano A",
-    "5º Ano A",
-    "6º Ano A",
-    "7º Ano A",
-    "8º Ano A",
-    "8º Ano B",
-    "9º Ano A",
-    "9º Ano B",
-  ];
+  // Matrículas recentes: carrega 20 por vez (a escola pode ter milhares)
+  static const int _passoMatriculas = 20;
+  int _limiteMatriculas = _passoMatriculas;
 
   @override
   void dispose() {
@@ -797,7 +785,7 @@ class _TelaSecretariaState extends State<TelaSecretaria> {
                                       horizontal: 16,
                                     ),
                                   ),
-                                  items: _listaTurmas
+                                  items: turmasDaEscola
                                       .map(
                                         (turma) => DropdownMenuItem(
                                           value: turma,
@@ -933,6 +921,8 @@ class _TelaSecretariaState extends State<TelaSecretaria> {
                 StreamBuilder<QuerySnapshot>(
                   stream: FirebaseFirestore.instance
                       .collection('matriculas')
+                      .orderBy('data', descending: true)
+                      .limit(_limiteMatriculas)
                       .snapshots(),
                   builder: (context, snapshot) {
                     if (snapshot.connectionState == ConnectionState.waiting) {
@@ -955,8 +945,9 @@ class _TelaSecretariaState extends State<TelaSecretaria> {
                     }
 
                     var docs = snapshot.data!.docs;
+                    final temMais = docs.length >= _limiteMatriculas;
 
-                    return SizedBox(
+                    final tabela = SizedBox(
                       width: double.infinity,
                       child: DataTable(
                         headingRowColor: WidgetStateProperty.all(
@@ -1040,6 +1031,30 @@ class _TelaSecretariaState extends State<TelaSecretaria> {
                           );
                         }).toList(),
                       ),
+                    );
+
+                    return Column(
+                      children: [
+                        // Rolagem lateral em telas estreitas (Android)
+                        SingleChildScrollView(
+                          scrollDirection: Axis.horizontal,
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(minWidth: 600),
+                            child: tabela,
+                          ),
+                        ),
+                        if (temMais)
+                          Padding(
+                            padding: const EdgeInsets.all(12),
+                            child: TextButton.icon(
+                              onPressed: () => setState(
+                                () => _limiteMatriculas += _passoMatriculas,
+                              ),
+                              icon: const Icon(Icons.expand_more),
+                              label: const Text("Carregar mais matrículas"),
+                            ),
+                          ),
+                      ],
                     );
                   },
                 ),

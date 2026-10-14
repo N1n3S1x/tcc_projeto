@@ -8,6 +8,7 @@ exatamente a mesma codificação.
 
 from __future__ import annotations
 
+import re
 import unicodedata
 from dataclasses import dataclass, field
 
@@ -42,6 +43,17 @@ class DadosInvalidos(ValueError):
 def _sem_acento(texto: str) -> str:
     texto = unicodedata.normalize("NFKD", str(texto))
     return "".join(c for c in texto if not unicodedata.combining(c)).strip().lower()
+
+
+def normalizar_busca(texto) -> str:
+    """Campo `nomeBusca`: minúsculas, sem acento e com espaços simples. O app
+    normaliza o termo digitado do mesmo jeito (lib/service/texto.dart)."""
+    return " ".join(_sem_acento(texto).split()) if texto else ""
+
+
+def slug(texto) -> str:
+    """Identificador estável para documentos (ex.: '9º Ano A' -> '9-ano-a')."""
+    return re.sub(r"[^a-z0-9]+", "-", _sem_acento(texto)).strip("-")
 
 
 # O campo `perfil` já foi gravado com variações ('direcao', 'Diretor', 'Secretário'...).

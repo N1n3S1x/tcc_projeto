@@ -75,8 +75,21 @@ class TestAPI(unittest.TestCase):
         self.assertEqual(resposta.status_code, 200)
         self.assertEqual(resposta.json()["classificacao"], "Alto")  # 45% de frequência, média 3,0
         self.assertEqual(self.repo.alunos["a1"]["classificacaoRisco"], "Alto")
+        self.assertEqual(self.repo.alunos["a1"]["nomeBusca"], "ana")
         self.assertEqual(len(self.repo.historico["a1"]), 1)
         self.assertEqual(self.repo.historico["a1"][0]["solicitadoPor"], "u-prof")
+        self.assertEqual(self.repo.historico["a1"][0]["para"], "Alto")
+        # Resumo da turma atualizado no servidor (o app não precisa baixar os alunos)
+        self.assertEqual(self.repo.resumos["9o-ano-a"]["alunosAtivos"], 2)
+        self.assertEqual(self.repo.resumos["9o-ano-a"]["media"], 3.0)
+
+    def test_sem_mudanca_nada_e_regravado(self):
+        self.cliente.post("/alunos/a1/risco", headers=cabecalho("t-prof"))
+        gravacoes = self.repo.gravacoes
+        resposta = self.cliente.post("/alunos/a1/risco", headers=cabecalho("t-prof")).json()
+        self.assertFalse(resposta["alterado"])
+        self.assertEqual(self.repo.gravacoes, gravacoes)
+        self.assertEqual(len(self.repo.historico["a1"]), 1)
 
     def test_sem_dados_fica_nao_calculado(self):
         resposta = self.cliente.post("/alunos/a2/risco", headers=cabecalho("t-prof")).json()
@@ -92,6 +105,19 @@ class TestAPI(unittest.TestCase):
         self.assertEqual(resposta.json()["processados"], 2)
         resposta = self.cliente.post("/alunos/risco/recalcular", json={}, headers=cabecalho("t-dir"))
         self.assertEqual(resposta.json()["processados"], 4)
+        segunda = self.cliente.post("/alunos/risco/recalcular", json={}, headers=cabecalho("t-dir")).json()
+        self.assertEqual(segunda["alterados"], 0)
+
+    def test_recalculo_geral_em_segundo_plano(self):
+        self.repo.resumos["turma-extinta"] = {"turma": "Turma extinta", "alunosAtivos": 3}
+        self.assertEqual(self.cliente.post("/alunos/risco/recalcular-todos", headers=cabecalho("t-prof")).status_code, 403)
+        resposta = self.cliente.post("/alunos/risco/recalcular-todos", headers=cabecalho("t-sec"))
+        self.assertEqual(resposta.status_code, 202)
+        self.app.state.thread_recalculo.join(timeout=60)
+        estado = self.cliente.get("/alunos/risco/recalcular-todos", headers=cabecalho("t-sec")).json()
+        self.assertEqual(estado["estado"], "concluido", estado)
+        self.assertEqual((estado["total"], estado["processados"]), (4, 4))
+        self.assertEqual(set(self.repo.resumos), {"9o-ano-a"})  # 8º Ano B não tem ativos; turma extinta some
 
     def test_desfecho_e_aprendido_uma_unica_vez(self):
         self.assertEqual(self.cliente.post("/alunos/a3/desfecho", headers=cabecalho("t-prof")).status_code, 403)

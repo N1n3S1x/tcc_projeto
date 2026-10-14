@@ -115,9 +115,29 @@ cd testes_regras && npm install && npm test              # regras do Firestore (
 2. **Perfis:** `cd ia && python criar_usuarios_teste.py --sincronizar-perfis` grava o perfil de cada usuário como
    *custom claim* (os usuários precisam sair e entrar de novo). Para as contas de teste e alunos de
    demonstração: `python criar_usuarios_teste.py --alunos-demo 40`.
-3. **Regras:** rode os testes das regras e depois `firebase deploy --only firestore:rules`.
-   Atenção: `firebase deploy` sem `--only` publica também as regras.
-4. **App:** `flutter build web` e `firebase deploy --only hosting`.
+3. **Regras e índices:** rode os testes das regras e depois `firebase deploy --only firestore` (publica
+   `firestore.rules` e `firestore.indexes.json`; os índices levam alguns minutos para ficar prontos, e até lá o
+   painel avisa que o índice está sendo criado). Atenção: `firebase deploy` sem `--only` publica tudo.
+4. **App:** `flutter build web` e `firebase deploy --only hosting`. Android: `flutter build apk` (Android 6.0+,
+   API 23, exigência dos plugins do Firebase). Windows: `flutter build windows`.
+5. **Uma vez, depois de publicar:** no painel da diretoria, clique em **Recalcular riscos**. Isso grava o
+   resultado, o campo de busca e o resumo por turma dos alunos cadastrados antes desta versão.
+
+## Escalabilidade
+
+Nenhuma tela baixa a coleção inteira de alunos, então o tempo de resposta não depende do tamanho da escola:
+
+- **Painel de risco:** 50 alunos por vez, ordenados por risco no próprio Firestore (índices em
+  `firestore.indexes.json`), e só as linhas visíveis são montadas. Tabela no desktop/web, cartões no celular.
+  Medido com 3.000 alunos: abre em 0,1 s (antes, 7,7 s) e cada passo de rolagem leva 33 ms (antes, 268 ms).
+- **Indicadores:** contagens com `count()` (cerca de 1 leitura por 1.000 alunos) e um resumo por turma
+  calculado pela API. A média por agregação não existe no Firestore do Windows desktop, por isso é feita no
+  servidor.
+- **API:** grava o risco só quando o resultado muda e registra no histórico só as mudanças de nível, em lotes.
+  O recálculo da escola inteira roda em segundo plano, com progresso no painel. No emulador, 3.000 alunos levam
+  3,9 s na primeira vez e 2,0 s depois, sem nenhuma gravação; uma turma de 40 leva 0,28 s.
+- **Limites conhecidos:** o modelo e o estado das tarefas ficam na memória de uma instância da API (o plano
+  gratuito do Render tem uma só); o sistema atende uma escola (não há campo de escola para uma rede inteira).
 
 ## Segurança e LGPD
 

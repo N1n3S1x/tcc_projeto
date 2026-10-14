@@ -71,6 +71,39 @@ class ResultadoRisco:
         }
 
 
+# Campos do resultado que, se mudarem, justificam gravar o aluno de novo
+CAMPOS_RESULTADO = ("riscoEvasao", "classificacaoRisco", "fatoresRisco", "perfilRisco", "motivoRisco")
+_AUSENTE = object()
+
+
+def preparar_gravacao(doc: dict, resultado: "ResultadoRisco", solicitado_por: str) -> tuple[dict | None, dict | None]:
+    """Decide o que gravar para um aluno: (campos do aluno, entrada de histórico).
+
+    - Nada é gravado se o resultado for igual ao que já está no banco (a chamada
+      diária quase nunca muda o nível de risco: isso evita milhares de gravações).
+    - O histórico só ganha uma entrada quando o NÍVEL muda (ex.: Médio -> Alto).
+    - Mantém `nomeBusca` (usado na busca por nome do painel) em dia.
+    """
+    novos = resultado.campos_aluno()
+    mudou = any(doc.get(c, _AUSENTE) != novos[c] for c in CAMPOS_RESULTADO)
+    campos = dict(novos) if mudou else {}
+    busca = pp.normalizar_busca(doc.get("nome"))
+    if busca and doc.get("nomeBusca") != busca:
+        campos["nomeBusca"] = busca
+    historico = None
+    if mudou and doc.get("classificacaoRisco") != novos["classificacaoRisco"]:
+        historico = {
+            "de": doc.get("classificacaoRisco"),
+            "para": novos["classificacaoRisco"],
+            "riscoEvasao": novos["riscoEvasao"],
+            "fatoresRisco": novos["fatoresRisco"],
+            "entrada": resultado.entrada,
+            "versaoModelo": novos["versaoModelo"],
+            "solicitadoPor": solicitado_por,
+        }
+    return (campos or None), historico
+
+
 def descrever_perfil(explicacao: dict) -> str | None:
     """Traduz o hiper-retângulo da categoria vencedora para linguagem simples."""
     if not explicacao or explicacao.get("inferior") is None:

@@ -122,6 +122,14 @@ class ApiIA {
     corpo: {'aluno_ids': ?alunoIds, 'turma': ?turma},
   );
 
+  /// Recalcula a escola inteira em segundo plano na API (gestão). Acompanhe
+  /// com [estadoRecalculoGeral] até `estado` deixar de ser 'executando'.
+  static Future<Map<String, dynamic>?> recalcularTodos() =>
+      _requisitar('POST', '/alunos/risco/recalcular-todos');
+
+  static Future<Map<String, dynamic>?> estadoRecalculoGeral() =>
+      _requisitar('GET', '/alunos/risco/recalcular-todos');
+
   /// Avisa a API que a situação do aluno mudou (aprende o desfecho, se houver).
   static Future<Map<String, dynamic>?> registrarDesfecho(String alunoId) =>
       _requisitar('POST', '/alunos/${_id(alunoId)}/desfecho');

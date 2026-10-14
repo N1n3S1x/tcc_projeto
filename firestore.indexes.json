@@ -1,0 +1,155 @@
+{
+  "indexes": [
+    {
+      "collectionGroup": "alunos",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "statusMatricula",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "riscoEvasao",
+          "order": "DESCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "alunos",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "statusMatricula",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "turma",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "riscoEvasao",
+          "order": "DESCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "alunos",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "statusMatricula",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "classificacaoRisco",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "riscoEvasao",
+          "order": "DESCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "alunos",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "statusMatricula",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "turma",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "classificacaoRisco",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "riscoEvasao",
+          "order": "DESCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "alunos",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "turma",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "riscoEvasao",
+          "order": "DESCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "alunos",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "classificacaoRisco",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "riscoEvasao",
+          "order": "DESCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "alunos",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "turma",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "classificacaoRisco",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "riscoEvasao",
+          "order": "DESCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "alunos",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "statusMatricula",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "nomeBusca",
+          "order": "ASCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "alunos",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "statusMatricula",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "turma",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "notaMediaGeral",
+          "order": "ASCENDING"
+        }
+      ]
+    }
+  ],
+  "fieldOverrides": []
+}

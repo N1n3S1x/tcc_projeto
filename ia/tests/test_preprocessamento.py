@@ -85,6 +85,13 @@ class TestPerfis(unittest.TestCase):
             self.assertEqual(pp.normalizar_perfil(valor), esperado, valor)
 
 
+class TestTexto(unittest.TestCase):
+    def test_nome_para_busca_e_slug(self):
+        self.assertEqual(pp.normalizar_busca("  João   da SILVA "), "joao da silva")
+        self.assertEqual(pp.normalizar_busca(None), "")
+        self.assertEqual(pp.slug("9º Ano A"), "9o-ano-a")
+
+
 class TestFatores(unittest.TestCase):
     def test_fatores_em_linguagem_simples(self):
         fatores = " ".join(pp.fatores_de_atencao(60, 4.0, "baixa"))

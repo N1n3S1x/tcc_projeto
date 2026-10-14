@@ -17,6 +17,8 @@ import {
   getCountFromServer,
   getDoc,
   getDocs,
+  limit,
+  orderBy,
   query,
   serverTimestamp,
   setDoc,
@@ -61,6 +63,7 @@ beforeEach(async () => {
     await setDoc(doc(db, "ocorrencias/o1"), { professorUid: "prof", alunoUid: "aluno1" });
     await setDoc(doc(db, "ocorrencias/o2"), { professorUid: "outro", alunoUid: "aluno2" });
     await setDoc(doc(db, "modelos_ia/atual"), { versao: "x" });
+    await setDoc(doc(db, "estatisticas_turmas/9o-ano-a"), { turma: "9º Ano A", alunosAtivos: 2, media: 7.1 });
   });
 });
 
@@ -163,7 +166,14 @@ describe("gestão", () => {
       aulasRegistradas: 0, faltas: 0, faltasJustificadas: 0, criadoEm: serverTimestamp(),
     };
     await assertSucceeds(addDoc(collection(db, "alunos"), base));
+    // O resultado "vazio" é permitido (o aluno já entra na lista ordenada do painel)
+    await assertSucceeds(addDoc(collection(db, "alunos"), {
+      ...base, nomeBusca: "bia", riscoEvasao: null, classificacaoRisco: "Não calculado",
+    }));
     await assertFails(addDoc(collection(db, "alunos"), { ...base, riscoEvasao: 0, classificacaoRisco: "Baixo" }));
+    await assertFails(addDoc(collection(db, "alunos"), { ...base, riscoEvasao: null, classificacaoRisco: "Baixo" }));
+    await assertFails(addDoc(collection(db, "alunos"), { ...base, riscoEvasao: 0.9 }));
+    await assertFails(addDoc(collection(db, "alunos"), { ...base, riscoEvasao: null, perfilRisco: "forjado" }));
     await assertSucceeds(addDoc(collection(db, "matriculas"), { aluno: "Bia", turma: "8º Ano B", status: "Confirmada" }));
   });
 
@@ -180,6 +190,18 @@ describe("gestão", () => {
     await assertSucceeds(getDoc(doc(db, "funcionarios/dir")));
     await assertSucceeds(getDoc(doc(db, "alunos/aluno1/historicoRisco/h1")));
     await assertSucceeds(getCountFromServer(collection(db, "ocorrencias")));
+  });
+
+  test("painel: lista paginada por risco e resumo por turma", async () => {
+    const db = como("dir");
+    await assertSucceeds(getDocs(query(collection(db, "alunos"),
+      where("statusMatricula", "==", "Ativo"), orderBy("riscoEvasao", "desc"), limit(50))));
+    await assertSucceeds(getCountFromServer(query(collection(db, "alunos"),
+      where("statusMatricula", "==", "Ativo"), where("classificacaoRisco", "==", "Alto"))));
+    await assertSucceeds(getDocs(collection(db, "estatisticas_turmas")));
+    await assertFails(setDoc(doc(db, "estatisticas_turmas/9o-ano-a"), { media: 10 }));
+    await assertFails(getDocs(collection(como("prof"), "estatisticas_turmas")));
+    await assertFails(getDocs(collection(como("aluno1"), "estatisticas_turmas")));
   });
 
   test("só a direção altera perfis de acesso", async () => {

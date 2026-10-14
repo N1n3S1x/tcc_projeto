@@ -21,7 +21,14 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 import preprocessamento as pp
-from servico_risco import ServicoRisco, agora_iso, carregar_base_csv, treinar_servico, validacao_cruzada
+from servico_risco import (
+    ServicoRisco,
+    agora_iso,
+    carregar_base_csv,
+    preparar_gravacao,
+    treinar_servico,
+    validacao_cruzada,
+)
 
 log = logging.getLogger("api_ia")
 PASTA = Path(__file__).resolve().parent
@@ -121,6 +128,9 @@ def criar_app(
     app.state.retreino = {"estado": "nunca executado"}
     app.state.thread_retreino = None
     trava_retreino = threading.Lock()
+    app.state.recalculo = {"estado": "nunca executado"}
+    app.state.thread_recalculo = None
+    trava_recalculo = threading.Lock()
 
     app.add_middleware(
         CORSMiddleware,
@@ -167,11 +177,31 @@ def criar_app(
     gestao = exigir_perfil(PERFIS_GESTAO)
     direcao = exigir_perfil(frozenset({"direcao"}))
 
-    def recalcular(repo, aluno_id: str, doc: dict, usuario: Usuario):
-        resultado = app.state.servico.avaliar_documento(doc)
-        historico = {**resultado.campos_aluno(), "entrada": resultado.entrada, "solicitadoPor": usuario.uid}
-        repo.salvar_risco(aluno_id, resultado.campos_aluno(), historico)
-        return resultado
+    def processar(repo, alunos: list[tuple[str, dict]], usuario: Usuario, atualizar_resumo: bool = True) -> dict:
+        """Calcula o risco de vários alunos e grava, em lotes, só o que mudou."""
+        servico = app.state.servico
+        itens, respostas, por_classificacao, turmas = [], {}, {}, set()
+        for aluno_id, doc in alunos:
+            resultado = servico.avaliar_documento(doc)
+            campos, historico = preparar_gravacao(doc, resultado, usuario.uid)
+            itens.append((aluno_id, campos, historico))
+            respostas[aluno_id] = (resultado, campos is not None)
+            por_classificacao[resultado.classificacao] = por_classificacao.get(resultado.classificacao, 0) + 1
+            turmas.add(doc.get("turma"))
+        alterados = repo.gravar_resultados(itens)
+        if atualizar_resumo:
+            repo.atualizar_resumo_turmas(turmas)
+        return {
+            "processados": len(alunos),
+            "alterados": alterados,
+            "porClassificacao": por_classificacao,
+            "versaoModelo": servico.versao,
+            "_respostas": respostas,
+            "_turmas": turmas,
+        }
+
+    def publico(resumo: dict) -> dict:
+        return {k: v for k, v in resumo.items() if not k.startswith("_")}
 
     # ---------------- rotas ----------------
     @app.get("/")
@@ -197,23 +227,69 @@ def criar_app(
         doc = repo.obter_aluno(aluno_id)
         if doc is None:
             raise HTTPException(404, "Aluno não encontrado.")
-        return {"alunoId": aluno_id, **recalcular(repo, aluno_id, doc, usuario).para_resposta()}
+        resultado, alterado = processar(repo, [(aluno_id, doc)], usuario)["_respostas"][aluno_id]
+        return {"alunoId": aluno_id, "alterado": alterado, **resultado.para_resposta()}
 
     @app.post("/alunos/risco/recalcular")
     def recalcular_varios(pedido: PedidoRecalculo, usuario: Usuario = Depends(equipe)):
-        """Recalcula vários alunos (lista de ids, uma turma ou, para a gestão, todos)."""
+        """Recalcula uma lista de alunos ou uma turma (usado após chamada e notas).
+        Para a escola inteira, prefira /alunos/risco/recalcular-todos."""
         repo = exigir_repositorio()
         if not pedido.aluno_ids and not pedido.turma and usuario.perfil not in PERFIS_GESTAO:
             raise HTTPException(403, "Só a gestão pode recalcular todos os alunos de uma vez.")
-        por_classificacao: dict[str, int] = {}
-        for aluno_id, doc in repo.listar_alunos(turma=pedido.turma, ids=pedido.aluno_ids):
-            classificacao = recalcular(repo, aluno_id, doc, usuario).classificacao
-            por_classificacao[classificacao] = por_classificacao.get(classificacao, 0) + 1
-        return {
-            "processados": sum(por_classificacao.values()),
-            "porClassificacao": por_classificacao,
-            "versaoModelo": app.state.servico.versao,
+        return publico(processar(repo, repo.listar_alunos(turma=pedido.turma, ids=pedido.aluno_ids), usuario))
+
+    def executar_recalculo_geral(repo, usuario: Usuario):
+        try:
+            alunos = repo.listar_alunos()
+            app.state.recalculo.update(total=len(alunos))
+            total = {"processados": 0, "alterados": 0, "porClassificacao": {}}
+            turmas: set = set()
+            for inicio in range(0, len(alunos), 400):  # progresso visível e lotes de gravação
+                parte = processar(repo, alunos[inicio : inicio + 400], usuario, atualizar_resumo=False)
+                total["processados"] += parte["processados"]
+                total["alterados"] += parte["alterados"]
+                for nivel, n in parte["porClassificacao"].items():
+                    total["porClassificacao"][nivel] = total["porClassificacao"].get(nivel, 0) + n
+                turmas |= parte["_turmas"]
+                app.state.recalculo["processados"] = total["processados"]
+            repo.atualizar_resumo_turmas(turmas)
+            repo.remover_resumos_exceto(turmas)
+            app.state.recalculo = {
+                "estado": "concluido",
+                "concluidoEm": agora_iso(),
+                "total": len(alunos),
+                **total,
+                "versaoModelo": app.state.servico.versao,
+            }
+        except Exception as erro:
+            log.exception("Falha no recálculo geral")
+            app.state.recalculo = {"estado": "erro", "concluidoEm": agora_iso(), "mensagem": str(erro)}
+        finally:
+            trava_recalculo.release()
+
+    @app.post("/alunos/risco/recalcular-todos", status_code=202)
+    def recalcular_todos(usuario: Usuario = Depends(gestao)):
+        """Recalcula a escola inteira em segundo plano (acompanhe pelo GET)."""
+        repo = exigir_repositorio()
+        if not trava_recalculo.acquire(blocking=False):
+            raise HTTPException(409, "Já existe um recálculo geral em andamento.")
+        app.state.recalculo = {
+            "estado": "executando",
+            "iniciadoEm": agora_iso(),
+            "solicitadoPor": usuario.uid,
+            "processados": 0,
+            "total": None,
         }
+        app.state.thread_recalculo = threading.Thread(
+            target=executar_recalculo_geral, args=(repo, usuario), daemon=True
+        )
+        app.state.thread_recalculo.start()
+        return app.state.recalculo
+
+    @app.get("/alunos/risco/recalcular-todos")
+    def estado_recalculo(usuario: Usuario = Depends(gestao)):
+        return app.state.recalculo
 
     @app.post("/alunos/{aluno_id}/desfecho")
     def registrar_desfecho(aluno_id: str, usuario: Usuario = Depends(gestao)):
@@ -240,7 +316,7 @@ def criar_app(
                 repo.marcar_desfecho_aprendido(aluno_id, {"rotulo": rotulo, "versaoModelo": servico.versao})
                 aprendido = True
                 mensagem = "Desfecho aprendido pelo modelo (aprendizado incremental)."
-        resultado = recalcular(repo, aluno_id, doc, usuario)
+        resultado, _ = processar(repo, [(aluno_id, doc)], usuario)["_respostas"][aluno_id]
         return {
             "alunoId": aluno_id,
             "aprendido": aprendido,

@@ -61,6 +61,16 @@ service cloud.firestore {
         'motivoRisco', 'versaoModelo', 'riscoAtualizadoEm', 'desfechoAprendido'];
     }
 
+    // Na matrícula o app só pode gravar o resultado "vazio" (Não calculado):
+    // assim o aluno já entra na lista ordenada por risco do painel.
+    function semResultadoDaIA() {
+      let dados = request.resource.data;
+      return dados.get('riscoEvasao', null) == null
+        && dados.get('classificacaoRisco', 'Não calculado') == 'Não calculado'
+        && !dados.keys().hasAny(['fatoresRisco', 'perfilRisco', 'motivoRisco',
+          'versaoModelo', 'riscoAtualizadoEm', 'desfechoAprendido']);
+    }
+
     // O que o professor pode atualizar no aluno: chamada e média das notas
     function camposDoProfessor() {
       return ['aulasRegistradas', 'faltas', 'faltasJustificadas', 'frequencia',
@@ -95,7 +105,7 @@ service cloud.firestore {
     // ------------------------------------------------------------------
     match /alunos/{alunoId} {
       allow read: if ehEquipe() || ehDono(alunoId);
-      allow create: if ehGestao() && !request.resource.data.keys().hasAny(camposDaIA());
+      allow create: if ehGestao() && semResultadoDaIA();
       allow update: if (ehGestao() && !alterou().hasAny(camposDaIA()))
                     || (ehProfessor() && alterou().hasOnly(camposDoProfessor()));
       allow delete: if ehDirecao();
@@ -141,6 +151,12 @@ service cloud.firestore {
     // Somente leitura para a gestão (gravados pela API ou legados)
     // ------------------------------------------------------------------
     match /modelos_ia/{documento} {
+      allow read: if ehGestao();
+      allow write: if false;
+    }
+
+    // Resumo por turma (alunos ativos e média), calculado pela API
+    match /estatisticas_turmas/{turma} {
       allow read: if ehGestao();
       allow write: if false;
     }

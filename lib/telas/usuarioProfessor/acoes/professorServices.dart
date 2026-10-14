@@ -118,16 +118,23 @@ class ProfessorService {
 
       List<Map<String, dynamic>> listaAlunos = [];
 
-      for (var doc in snapAlunos.docs) {
-        var dadosAluno = doc.data() as Map<String, dynamic>;
+      // Notas da disciplina de todos os alunos da turma, lidas em paralelo
+      // (antes era uma leitura por vez: segundos de espera numa turma cheia)
+      final notasDaDisciplina = await Future.wait(
+        snapAlunos.docs.map(
+          (doc) => _db
+              .collection(colecaoAlunos)
+              .doc(doc.id)
+              .collection(subColecaoDisciplinas)
+              .doc(disciplina)
+              .get(),
+        ),
+      );
 
-        // Vai na subcoleção desse aluno para pegar as notas da disciplina específica
-        DocumentSnapshot docDisciplina = await _db
-            .collection(colecaoAlunos)
-            .doc(doc.id)
-            .collection(subColecaoDisciplinas)
-            .doc(disciplina)
-            .get();
+      for (var i = 0; i < snapAlunos.docs.length; i++) {
+        final doc = snapAlunos.docs[i];
+        var dadosAluno = doc.data() as Map<String, dynamic>;
+        DocumentSnapshot docDisciplina = notasDaDisciplina[i];
 
         List<double> notasAtuais = [0.0, 0.0, 0.0, 0.0];
 

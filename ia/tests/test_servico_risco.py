@@ -7,6 +7,7 @@ from servico_risco import (
     ServicoRisco,
     carregar_base_csv,
     classificar,
+    preparar_gravacao,
     treinar_servico,
     validacao_cruzada,
 )
@@ -65,6 +66,32 @@ class TestServicoComModeloPublicado(unittest.TestCase):
         dados = self.servico.para_dict()
         self.assertFalse(apoio.tem_lista_aninhada(dados))
         json.dumps(dados)
+
+
+class TestGravacaoSoDoQueMudou(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.servico = ServicoRisco.carregar_arquivo(apoio.ARQUIVO_MODELO)
+
+    def setUp(self):
+        self.doc = {**ATIVO, "nome": "Ana  Júlia", "frequencia": 45, "notaMediaGeral": 3.0, "faixaRenda": "baixa"}
+        self.resultado = self.servico.avaliar_documento(self.doc)
+
+    def test_primeiro_calculo_grava_tudo_e_registra_o_nivel(self):
+        campos, historico = preparar_gravacao(self.doc, self.resultado, "u1")
+        self.assertEqual(campos["classificacaoRisco"], "Alto")
+        self.assertEqual(campos["nomeBusca"], "ana julia")
+        self.assertEqual((historico["de"], historico["para"]), (None, "Alto"))
+
+    def test_resultado_igual_nao_grava_nada(self):
+        gravado = {**self.doc, **self.resultado.campos_aluno(), "nomeBusca": "ana julia"}
+        self.assertEqual(preparar_gravacao(gravado, self.resultado, "u1"), (None, None))
+
+    def test_score_muda_no_mesmo_nivel_sem_historico(self):
+        gravado = {**self.doc, **self.resultado.campos_aluno(), "nomeBusca": "ana julia", "riscoEvasao": 0.99}
+        campos, historico = preparar_gravacao(gravado, self.resultado, "u1")
+        self.assertEqual(campos["riscoEvasao"], self.resultado.risco)
+        self.assertIsNone(historico)
 
 
 class TestCasosDeTreino(unittest.TestCase):

@@ -1,5 +1,9 @@
+import 'dart:async';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:sistema_tcc_final/api/api_ia.dart';
 import 'package:sistema_tcc_final/service/risco_evasao.dart';
+import 'package:sistema_tcc_final/service/texto.dart';
 
 class SecretariaServices {
   final FirebaseFirestore _db = FirebaseFirestore.instance;
@@ -30,6 +34,7 @@ class SecretariaServices {
       // haver chamadas e notas lançadas (nunca "baixo" por falta de dados).
       DocumentReference alunoRef = await _db.collection('alunos').add({
         'nome': nomeAluno,
+        'nomeBusca': normalizarBusca(nomeAluno), // busca por nome no painel
         'cpf': cpf,
         'dataNascimento': dataNascimento,
         'turma': turma,
@@ -46,6 +51,9 @@ class SecretariaServices {
         'aulasRegistradas': 0,
         'faltas': 0,
         'faltasJustificadas': 0,
+        // Resultado "vazio": o aluno já aparece no painel (ordenado por risco)
+        'riscoEvasao': null,
+        'classificacaoRisco': 'Não calculado',
         'criadoEm': FieldValue.serverTimestamp(),
       });
 
@@ -59,6 +67,9 @@ class SecretariaServices {
         'data': FieldValue.serverTimestamp(),
         'status': 'Confirmada',
       });
+
+      // A API registra o motivo ("faltam dados") e atualiza o resumo da turma
+      unawaited(ApiIA.recalcularRiscoAluno(alunoRef.id));
 
       return true;
     } catch (e) {

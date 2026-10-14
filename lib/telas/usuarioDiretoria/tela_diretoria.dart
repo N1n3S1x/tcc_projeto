@@ -1,12 +1,12 @@
+import 'dart:math' as math;
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
 // IMPORTS DO SEU PROJETO
 import 'package:sistema_tcc_final/service/Model/DataBase/bancoDados.dart';
-import 'package:sistema_tcc_final/service/Model/aluno/aluno.dart';
 import 'package:sistema_tcc_final/service/Model/diretoria/diretoria.dart';
-import 'package:sistema_tcc_final/service/Model/professor/professor.dart';
 
 import 'package:sistema_tcc_final/service/risco_evasao.dart';
 import 'package:sistema_tcc_final/telas/tela_login.dart';
@@ -407,7 +407,7 @@ class _TelaDiretoriaPrincipalState extends State<TelaDiretoriaPrincipal> {
 // ============================================================================
 // 2. TELA DINÂMICA DA DIRETORIA (INTEGRADA COM BANCO DADOS)
 // ============================================================================
-class TelaDiretoria extends StatelessWidget {
+class TelaDiretoria extends StatefulWidget {
   final String activeSection;
   final BancoDados bancoDados;
 
@@ -418,169 +418,224 @@ class TelaDiretoria extends StatelessWidget {
   });
 
   @override
+  State<TelaDiretoria> createState() => _TelaDiretoriaState();
+}
+
+class _TelaDiretoriaState extends State<TelaDiretoria> {
+  // Consultas guardadas: reconstruir a tela (abrir o menu, redimensionar a
+  // janela) não refaz as leituras no banco. O botão "Atualizar" refaz.
+  Future<IndicadoresPainel>? _indicadores;
+  Future<List<Map<String, dynamic>>>? _equipe;
+
+  // Largura dos cartões: 570 em telas largas, a largura disponível no celular
+  double _larguraCard = 570;
+
+  @override
   Widget build(BuildContext context) {
-    if (activeSection == 'visao-geral' || activeSection == 'inicio') {
+    final secao = widget.activeSection;
+    if (secao == 'visao-geral' || secao == 'inicio') {
       return _buildVisaoGeralView();
-    } else if (activeSection == 'alunos') {
-      return PainelRiscoAlunos(bancoDados: bancoDados);
-    } else if (activeSection == 'professores') {
+    } else if (secao == 'alunos') {
+      return PainelRiscoAlunos(fonte: widget.bancoDados);
+    } else if (secao == 'professores') {
       return _buildProfessoresView();
-    } else if (activeSection == 'calendario') {
+    } else if (secao == 'calendario') {
       return _buildCalendarioView();
     } else {
-      return _buildFallbackView(activeSection);
+      return _buildFallbackView(secao);
     }
   }
 
   // ================= 1. VISÃO GERAL COM DADOS REAIS =================
   Widget _buildVisaoGeralView() {
-    // Indicadores calculados na hora a partir dos documentos (os contadores
-    // mantidos pelo próprio app se desatualizavam).
-    return FutureBuilder(
-      future: Future.wait([
-        bancoDados.listarAlunos(), // Índice 0
-        bancoDados.listarProfessores(), // Índice 1
-        bancoDados.buscarEvolucaoMatriculas(
-          DateTime.now().year.toString(),
-        ), // Índice 2
-        bancoDados.contarOcorrencias(), // Índice 3
-      ]),
-      builder: (context, AsyncSnapshot<List<dynamic>> snapshotFuturo) {
+    // Contagens no servidor (count) e resumo por turma calculado pela API:
+    // umas 20 leituras, qualquer que seja o número de alunos.
+    _indicadores ??= widget.bancoDados.carregarIndicadoresPainel(
+      DateTime.now().year,
+    );
+    return FutureBuilder<IndicadoresPainel>(
+      future: _indicadores,
+      builder: (context, snapshotFuturo) {
         bool isLoading =
             snapshotFuturo.connectionState == ConnectionState.waiting;
-
-        List<Aluno> alunos = snapshotFuturo.hasData
-            ? snapshotFuturo.data![0] as List<Aluno>
-            : [];
-        List<Professor> professores = snapshotFuturo.hasData
-            ? snapshotFuturo.data![1] as List<Professor>
-            : [];
-        List<int> evolucaoMatriculas = snapshotFuturo.hasData
-            ? snapshotFuturo.data![2] as List<int>
-            : [];
-        int totalOcorrencias = snapshotFuturo.hasData
-            ? snapshotFuturo.data![3] as int
-            : 0;
-
-        // Cálculos locais corretos no escopo
-        Map<String, double> desempenhoTurmas = bancoDados
-            .calcularDesempenhoPorTurma(alunos);
-        int totalProfessores = professores.length;
-
-        final ativos = alunos.where((a) => a.estaAtivo).toList();
-        int totalAlunos = ativos.length;
-        final Map<NivelRisco, int> alunosPorNivel = {
-          for (final nivel in NivelRisco.values)
-            nivel: ativos.where((a) => a.nivelRisco == nivel).length,
-        };
-
-        // Cálculo da Média Geral da Escola
-        double mediaEscola = 0.0;
-        if (desempenhoTurmas.isNotEmpty) {
-          double soma = desempenhoTurmas.values.reduce((a, b) => a + b);
-          mediaEscola = soma / desempenhoTurmas.length;
+        if (snapshotFuturo.hasError) {
+          return Center(
+            child: Padding(
+              padding: const EdgeInsets.all(32),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    "Não foi possível carregar os indicadores: ${snapshotFuturo.error}",
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: 12),
+                  OutlinedButton(
+                    onPressed: () => setState(() => _indicadores = null),
+                    child: const Text("Tentar de novo"),
+                  ),
+                ],
+              ),
+            ),
+          );
         }
+        final indicadores = snapshotFuturo.data;
 
-        return SingleChildScrollView(
-          padding: const EdgeInsets.all(32),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+        Map<String, double> desempenhoTurmas = indicadores?.mediaPorTurma ?? {};
+        int totalProfessores = indicadores?.professores ?? 0;
+        int totalOcorrencias = indicadores?.ocorrencias ?? 0;
+        List<int> evolucaoMatriculas = indicadores?.matriculasPorMes ?? [];
+        int totalAlunos = indicadores?.risco.total ?? 0;
+        final Map<NivelRisco, int> alunosPorNivel = {
+          ...?indicadores?.risco.porNivel,
+          // Alunos ainda sem resultado da IA contam como "Não calculado"
+          NivelRisco.naoCalculado:
+              (indicadores?.risco.porNivel[NivelRisco.naoCalculado] ?? 0) +
+              (indicadores?.risco.semResultado ?? 0),
+        };
+        double mediaEscola = indicadores?.mediaGeral ?? 0.0;
+
+        return LayoutBuilder(
+          builder: (context, restricoes) {
+            final margem = restricoes.maxWidth < 600 ? 16.0 : 32.0;
+            _larguraCard = math.min(570, restricoes.maxWidth - 2 * margem);
+            return _conteudoVisaoGeral(
+              margem: margem,
+              isLoading: isLoading,
+              totalAlunos: totalAlunos,
+              totalProfessores: totalProfessores,
+              mediaEscola: mediaEscola,
+              totalOcorrencias: totalOcorrencias,
+              desempenhoTurmas: desempenhoTurmas,
+              evolucaoMatriculas: evolucaoMatriculas,
+              alunosPorNivel: alunosPorNivel,
+            );
+          },
+        );
+      },
+    );
+  }
+
+  Widget _conteudoVisaoGeral({
+    required double margem,
+    required bool isLoading,
+    required int totalAlunos,
+    required int totalProfessores,
+    required double mediaEscola,
+    required int totalOcorrencias,
+    required Map<String, double> desempenhoTurmas,
+    required List<int> evolucaoMatriculas,
+    required Map<NivelRisco, int> alunosPorNivel,
+  }) {
+    return SingleChildScrollView(
+      padding: EdgeInsets.all(margem),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
             children: [
-              const Text(
-                "Visão Geral do Sistema",
-                style: TextStyle(
-                  fontSize: 26,
-                  fontWeight: FontWeight.bold,
-                  color: EstilosApp.textDark,
+              const Expanded(
+                child: Text(
+                  "Visão Geral do Sistema",
+                  style: TextStyle(
+                    fontSize: 26,
+                    fontWeight: FontWeight.bold,
+                    color: EstilosApp.textDark,
+                  ),
                 ),
               ),
-              const SizedBox(height: 4),
-              const Text(
-                "Indicadores extraídos em tempo real do banco de dados",
-                style: TextStyle(color: EstilosApp.textDark, fontSize: 15),
-              ),
-              const SizedBox(height: 24),
-
-              // TODOS OS 4 CARDS COM AS VARIÁVEIS NOS LUGARES CORRETOS 👇
-              Wrap(
-                spacing: 24,
-                runSpacing: 24,
-                children: [
-                  _buildStatCard(
-                    "Total de Alunos",
-                    "$totalAlunos",
-                    Icons.people,
-                    Colors.blue,
-                    Colors.blue.shade50,
-                    "Ativos",
-                    isTrend: true,
-                  ),
-                  _buildStatCard(
-                    "Professores",
-                    isLoading
-                        ? "..."
-                        : "$totalProfessores", // Variável correta no escopo
-                    Icons.person_outline,
-                    Colors.purple,
-                    Colors.purple.shade50,
-                    "Ativos",
-                    isTrend: false,
-                  ),
-                  _buildStatCard(
-                    "Média Geral",
-                    isLoading
-                        ? "..."
-                        : mediaEscola.toStringAsFixed(
-                            1,
-                          ), // Variável correta no escopo
-                    Icons.book,
-                    Colors.green,
-                    Colors.green.shade50,
-                    "Média da instituição",
-                    isTrend: true,
-                  ),
-                  _buildStatCard(
-                    "Ocorrências",
-                    "$totalOcorrencias",
-                    Icons.warning_amber_rounded,
-                    Colors.amber.shade700,
-                    Colors.amber.shade50,
-                    "Total registrado",
-                    isTrend: false,
-                  ),
-                ],
-              ),
-              const SizedBox(height: 32),
-
-              Wrap(
-                spacing: 24,
-                runSpacing: 24,
-                children: [
-                  _buildBarChartCard(desempenhoTurmas),
-                  _buildLineChartCard(evolucaoMatriculas),
-                ],
-              ),
-              const SizedBox(height: 32),
-
-              Wrap(
-                spacing: 24,
-                runSpacing: 24,
-                children: [
-                  _buildRiscoCard(alunosPorNivel, totalAlunos),
-                  _buildDetailedStatsCard(totalAlunos),
-                ],
+              IconButton(
+                tooltip: "Atualizar indicadores",
+                icon: const Icon(Icons.refresh),
+                onPressed: isLoading
+                    ? null
+                    : () => setState(() => _indicadores = null),
               ),
             ],
           ),
-        );
-      },
+          const SizedBox(height: 4),
+          const Text(
+            "Indicadores extraídos em tempo real do banco de dados",
+            style: TextStyle(color: EstilosApp.textDark, fontSize: 15),
+          ),
+          const SizedBox(height: 24),
+
+          // TODOS OS 4 CARDS COM AS VARIÁVEIS NOS LUGARES CORRETOS 👇
+          Wrap(
+            spacing: 24,
+            runSpacing: 24,
+            children: [
+              _buildStatCard(
+                "Total de Alunos",
+                isLoading ? "..." : "$totalAlunos",
+                Icons.people,
+                Colors.blue,
+                Colors.blue.shade50,
+                "Ativos",
+                isTrend: true,
+              ),
+              _buildStatCard(
+                "Professores",
+                isLoading
+                    ? "..."
+                    : "$totalProfessores", // Variável correta no escopo
+                Icons.person_outline,
+                Colors.purple,
+                Colors.purple.shade50,
+                "Ativos",
+                isTrend: false,
+              ),
+              _buildStatCard(
+                "Média Geral",
+                isLoading
+                    ? "..."
+                    : mediaEscola.toStringAsFixed(1).replaceAll('.', ','),
+                Icons.book,
+                Colors.green,
+                Colors.green.shade50,
+                "Média da instituição",
+                isTrend: true,
+              ),
+              _buildStatCard(
+                "Ocorrências",
+                isLoading ? "..." : "$totalOcorrencias",
+                Icons.warning_amber_rounded,
+                Colors.amber.shade700,
+                Colors.amber.shade50,
+                "Total registrado",
+                isTrend: false,
+              ),
+            ],
+          ),
+          const SizedBox(height: 32),
+
+          Wrap(
+            spacing: 24,
+            runSpacing: 24,
+            children: [
+              _buildBarChartCard(desempenhoTurmas),
+              _buildLineChartCard(evolucaoMatriculas),
+            ],
+          ),
+          const SizedBox(height: 32),
+
+          Wrap(
+            spacing: 24,
+            runSpacing: 24,
+            children: [
+              _buildRiscoCard(alunosPorNivel, totalAlunos),
+              _buildDetailedStatsCard(totalAlunos),
+            ],
+          ),
+        ],
+      ),
     );
   }
 
   Widget _buildBarChartCard(Map<String, double> desempenho) {
     if (desempenho.isEmpty) {
       return Container(
-        width: 570,
+        width: _larguraCard,
         height: 300,
         padding: const EdgeInsets.all(24),
         decoration: BoxDecoration(
@@ -598,7 +653,7 @@ class TelaDiretoria extends StatelessWidget {
     }
 
     return Container(
-      width: 570,
+      width: _larguraCard,
       padding: const EdgeInsets.all(24),
       decoration: BoxDecoration(
         color: Colors.white,
@@ -679,52 +734,71 @@ class TelaDiretoria extends StatelessWidget {
                       ),
                       Padding(
                         padding: const EdgeInsets.only(bottom: 4.0),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceAround,
-                          crossAxisAlignment: CrossAxisAlignment.end,
-                          children: desempenho.entries.map((entry) {
-                            String turma = entry.key;
-                            double media = entry.value;
+                        // Rolagem lateral quando as turmas não cabem no cartão
+                        child: LayoutBuilder(
+                          builder: (context, restricoes) =>
+                              SingleChildScrollView(
+                                scrollDirection: Axis.horizontal,
+                                child: ConstrainedBox(
+                                  constraints: BoxConstraints(
+                                    minWidth: restricoes.maxWidth,
+                                  ),
+                                  child: Row(
+                                    mainAxisAlignment:
+                                        MainAxisAlignment.spaceAround,
+                                    crossAxisAlignment: CrossAxisAlignment.end,
+                                    children: desempenho.entries.map((entry) {
+                                      String turma = entry.key;
+                                      double media = entry.value;
 
-                            double alturaPercentual = (media / 10.0).clamp(
-                              0.0,
-                              1.0,
-                            );
+                                      double alturaPercentual = (media / 10.0)
+                                          .clamp(0.0, 1.0);
 
-                            return Column(
-                              mainAxisAlignment: MainAxisAlignment.end,
-                              children: [
-                                Text(
-                                  media.toStringAsFixed(1),
-                                  style: const TextStyle(
-                                    fontSize: 10,
-                                    color: Colors.grey,
-                                    fontWeight: FontWeight.w500,
+                                      return SizedBox(
+                                        width: 64,
+                                        child: Column(
+                                          mainAxisAlignment:
+                                              MainAxisAlignment.end,
+                                          children: [
+                                            Text(
+                                              media.toStringAsFixed(1),
+                                              style: const TextStyle(
+                                                fontSize: 10,
+                                                color: Colors.grey,
+                                                fontWeight: FontWeight.w500,
+                                              ),
+                                            ),
+                                            const SizedBox(height: 2),
+                                            Container(
+                                              width: 32,
+                                              height: 140 * alturaPercentual,
+                                              decoration: const BoxDecoration(
+                                                color: Color(0xFF6366F1),
+                                                borderRadius:
+                                                    BorderRadius.vertical(
+                                                      top: Radius.circular(4),
+                                                    ),
+                                              ),
+                                            ),
+                                            const SizedBox(height: 8),
+                                            Text(
+                                              turma,
+                                              textAlign: TextAlign.center,
+                                              maxLines: 2,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: const TextStyle(
+                                                fontSize: 12,
+                                                fontWeight: FontWeight.w500,
+                                                color: EstilosApp.textDark,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      );
+                                    }).toList(),
                                   ),
                                 ),
-                                const SizedBox(height: 2),
-                                Container(
-                                  width: 32,
-                                  height: 140 * alturaPercentual,
-                                  decoration: const BoxDecoration(
-                                    color: Color(0xFF6366F1),
-                                    borderRadius: BorderRadius.vertical(
-                                      top: Radius.circular(4),
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(height: 8),
-                                Text(
-                                  turma,
-                                  style: const TextStyle(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w500,
-                                    color: EstilosApp.textDark,
-                                  ),
-                                ),
-                              ],
-                            );
-                          }).toList(),
+                              ),
                         ),
                       ),
                     ],
@@ -760,7 +834,7 @@ class TelaDiretoria extends StatelessWidget {
     if (maxValor < 50) maxValor = 50;
 
     return Container(
-      width: 570,
+      width: _larguraCard,
       padding: const EdgeInsets.all(24),
       decoration: BoxDecoration(
         color: Colors.white,
@@ -822,14 +896,18 @@ class TelaDiretoria extends StatelessWidget {
                 ),
                 const Divider(height: 20),
                 Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceAround,
                   children: meses
                       .map(
-                        (mes) => Text(
-                          mes,
-                          style: const TextStyle(
-                            fontSize: 10,
-                            color: Colors.grey,
+                        (mes) => Expanded(
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                              mes,
+                              style: const TextStyle(
+                                fontSize: 10,
+                                color: Colors.grey,
+                              ),
+                            ),
                           ),
                         ),
                       )
@@ -853,7 +931,7 @@ class TelaDiretoria extends StatelessWidget {
     required bool isTrend,
   }) {
     return Container(
-      width: 270,
+      width: math.min(270, _larguraCard),
       padding: const EdgeInsets.all(24),
       decoration: BoxDecoration(
         color: Colors.white,
@@ -867,26 +945,28 @@ class TelaDiretoria extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    title,
-                    style: const TextStyle(
-                      fontSize: 14,
-                      color: EstilosApp.textDark,
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      style: const TextStyle(
+                        fontSize: 14,
+                        color: EstilosApp.textDark,
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    value,
-                    style: const TextStyle(
-                      fontSize: 26,
-                      fontWeight: FontWeight.bold,
-                      color: EstilosApp.textDark,
+                    const SizedBox(height: 8),
+                    Text(
+                      value,
+                      style: const TextStyle(
+                        fontSize: 26,
+                        fontWeight: FontWeight.bold,
+                        color: EstilosApp.textDark,
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
               Container(
                 padding: const EdgeInsets.all(12),
@@ -926,7 +1006,7 @@ class TelaDiretoria extends StatelessWidget {
         total == 0 ? '0%' : '${(n * 100 / total).toStringAsFixed(1)}%';
 
     return Container(
-      width: 570,
+      width: _larguraCard,
       padding: const EdgeInsets.all(24),
       decoration: BoxDecoration(
         color: Colors.white,
@@ -1005,7 +1085,7 @@ class TelaDiretoria extends StatelessWidget {
 
   Widget _buildDetailedStatsCard(int totalAlunos) {
     return Container(
-      width: 570,
+      width: _larguraCard,
       padding: const EdgeInsets.all(24),
       decoration: BoxDecoration(
         color: Colors.white,
@@ -1051,23 +1131,31 @@ class TelaDiretoria extends StatelessWidget {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Row(
-            children: [
-              Container(
-                width: 12,
-                height: 12,
-                decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-              ),
-              const SizedBox(width: 12),
-              Text(
-                label,
-                style: const TextStyle(
-                  fontWeight: FontWeight.w500,
-                  color: EstilosApp.textDark,
+          Expanded(
+            child: Row(
+              children: [
+                Container(
+                  width: 12,
+                  height: 12,
+                  decoration: BoxDecoration(
+                    color: color,
+                    shape: BoxShape.circle,
+                  ),
                 ),
-              ),
-            ],
+                const SizedBox(width: 12),
+                Flexible(
+                  child: Text(
+                    label,
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w500,
+                      color: EstilosApp.textDark,
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
+          const SizedBox(width: 12),
           Column(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
@@ -1092,7 +1180,7 @@ class TelaDiretoria extends StatelessWidget {
   // ================= 3. PROFESSORES / FUNCIONÁRIOS =================
   Widget _buildProfessoresView() {
     return FutureBuilder<List<Map<String, dynamic>>>(
-      future: bancoDados.listarTodosFuncionariosCompletos(),
+      future: _equipe ??= widget.bancoDados.listarTodosFuncionariosCompletos(),
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
           return const Center(

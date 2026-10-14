@@ -32,10 +32,16 @@ fora do git). Para testar sem login: `EXIGIR_AUTENTICACAO=false uvicorn api:app 
 | `GET /` | todos | status (o app usa para "acordar" o Render) |
 | `POST /prever-evasao` | equipe | simulação com valores informados (não grava) |
 | `POST /alunos/{id}/risco` | equipe | calcula e grava o risco de um aluno |
-| `POST /alunos/risco/recalcular` | equipe (gestão para todos) | recalcula vários alunos |
+| `POST /alunos/risco/recalcular` | equipe | recalcula uma lista de alunos ou uma turma (após chamada e notas) |
+| `POST /alunos/risco/recalcular-todos` | gestão | recalcula a escola inteira em segundo plano |
+| `GET /alunos/risco/recalcular-todos` | gestão | progresso do recálculo geral |
 | `POST /alunos/{id}/desfecho` | gestão | situação mudou: aprende o desfecho e atualiza o risco |
 | `GET /modelo` | gestão | versão, métricas e estado do re-treino |
 | `POST /modelo/retreinar` | direção | re-treino completo; só publica se recall e F1 ≥ 70% |
+
+Todas as rotas que calculam risco gravam só o que mudou, em lotes, registram no histórico só as mudanças de
+nível e atualizam `estatisticas_turmas` (alunos ativos e média de cada turma, usados pela visão geral do app).
+A API lê dos alunos apenas os campos de que precisa (CPF e contatos ficam de fora).
 
 O modelo publicado fica no Firestore (`modelos_ia/atual`, com backup em `modelos_ia/anterior`), porque o disco do
 Render é apagado a cada reinício.

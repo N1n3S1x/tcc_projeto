@@ -3,16 +3,70 @@ import 'package:flutter/foundation.dart';
 import 'package:sistema_tcc_final/service/Model/aluno/aluno.dart';
 import 'package:sistema_tcc_final/service/Model/professor/professor.dart';
 import 'package:sistema_tcc_final/service/Model/user/class_funcionario.dart';
+import 'package:sistema_tcc_final/service/consultas_alunos.dart';
+import 'package:sistema_tcc_final/service/escola.dart';
 import 'package:sistema_tcc_final/service/perfis.dart';
 import 'package:sistema_tcc_final/service/risco_evasao.dart';
+import 'package:sistema_tcc_final/service/texto.dart';
+
+/// Alunos ativos e média geral de uma turma (documento calculado pela API).
+class ResumoTurma {
+  final String turma;
+  final int alunosAtivos;
+  final int alunosComNota;
+  final double? media;
+
+  const ResumoTurma({
+    required this.turma,
+    required this.alunosAtivos,
+    required this.alunosComNota,
+    this.media,
+  });
+}
+
+/// Tudo o que a visão geral da diretoria mostra, sem baixar os alunos.
+class IndicadoresPainel {
+  final ContagemRisco risco;
+  final int professores;
+  final int ocorrencias;
+  final List<ResumoTurma> turmas;
+  final List<int> matriculasPorMes;
+
+  const IndicadoresPainel({
+    required this.risco,
+    required this.professores,
+    required this.ocorrencias,
+    required this.turmas,
+    required this.matriculasPorMes,
+  });
+
+  Map<String, double> get mediaPorTurma => {
+    for (final t in turmas)
+      if (t.media != null) t.turma: t.media!,
+  };
+
+  /// Média ponderada pelo número de alunos com nota em cada turma.
+  double? get mediaGeral {
+    final comNota = turmas.where((t) => t.media != null && t.alunosComNota > 0);
+    final alunos = comNota.fold<int>(0, (s, t) => s + t.alunosComNota);
+    if (alunos == 0) return null;
+    return comNota.fold<double>(0, (s, t) => s + t.media! * t.alunosComNota) /
+        alunos;
+  }
+}
 
 // ============================================================================
 // SERVIÇO DE BANCO DE DADOS
 // ============================================================================
 // O risco de evasão NÃO é calculado nem gravado aqui: o app pede o cálculo à
 // API de IA (lib/api/api_ia.dart), que lê o aluno e grava o resultado.
-class BancoDados {
-  final FirebaseFirestore _db = FirebaseFirestore.instance;
+//
+// Escala: nenhuma tela baixa a coleção inteira de alunos. Listas são paginadas
+// no servidor e os indicadores usam `count()` (disponível em web, Android e
+// Windows) ou o resumo por turma que a API mantém.
+class BancoDados implements FonteAlunos {
+  // late: só acessa o Firebase no primeiro uso (permite testar as telas)
+  late final FirebaseFirestore _db = FirebaseFirestore.instance;
 
   static const String colecaoGeral = 'DBSistemaTCC';
   static const String colecaoAlunos = 'alunos';
@@ -21,22 +75,7 @@ class BancoDados {
   static const String subColecaoDisciplinas = 'disciplinas';
   static const String colecaoOcorrencias = 'ocorrencias';
   static const String colecaoMatriculas = 'matriculas';
-
-  // =========================================================================
-  // SISTEMA DE CACHE EM MEMÓRIA
-  // =========================================================================
-  List<Aluno>? _cacheAlunos;
-  DateTime? _ultimaAtualizacaoAlunos;
-
-  List<Professor>? _cacheProfessores;
-  DateTime? _ultimaAtualizacaoProfessores;
-
-  final Duration _tempoValidadeCache = const Duration(minutes: 15);
-
-  void limparCache() {
-    _cacheAlunos = null;
-    _cacheProfessores = null;
-  }
+  static const String colecaoResumoTurmas = 'estatisticas_turmas';
 
   // =========================================================================
   // GESTÃO DE USUÁRIO GLOBAL
@@ -68,6 +107,7 @@ class BancoDados {
     try {
       // merge + sem nulos: nunca apaga desfecho, risco ou contadores já gravados
       final dados = aluno.toMap()..removeWhere((_, valor) => valor == null);
+      dados['nomeBusca'] = normalizarBusca(aluno.getNomeCompleto);
       await _db
           .collection(colecaoAlunos)
           .doc(uidAuth)
@@ -81,12 +121,12 @@ class BancoDados {
       );
 
       if (kDebugMode) print("✅ Aluno ${aluno.getNomeCompleto} sincronizado!");
-      _cacheAlunos = null;
     } catch (e) {
       if (kDebugMode) print("❌ Erro ao salvar aluno: $e");
     }
   }
 
+  @override
   Future<Aluno?> buscarAluno(String uidAuth) async {
     try {
       final doc = await _db.collection(colecaoAlunos).doc(uidAuth).get();
@@ -98,39 +138,120 @@ class BancoDados {
     }
   }
 
-  /// Uma única consulta: o documento do aluno já traz média, frequência e risco.
-  Future<List<Aluno>> listarAlunos({bool forcarAtualizacao = false}) async {
-    if (!forcarAtualizacao &&
-        _cacheAlunos != null &&
-        _ultimaAtualizacaoAlunos != null &&
-        DateTime.now().difference(_ultimaAtualizacaoAlunos!) <
-            _tempoValidadeCache) {
-      return _cacheAlunos!;
-    }
-
-    try {
-      final snapshot = await _db.collection(colecaoAlunos).get();
-      final lista = snapshot.docs
-          .map((doc) => Aluno.fromMap(doc.data(), doc.id))
-          .toList();
-      _cacheAlunos = lista;
-      _ultimaAtualizacaoAlunos = DateTime.now();
-      return lista;
-    } catch (e) {
-      if (kDebugMode) print("❌ Erro ao listar alunos: $e");
-      return _cacheAlunos ?? [];
-    }
-  }
-
   /// Muda a situação de matrícula. O rótulo para a IA só existe quando o
   /// desfecho é conhecido (Evadido = 1, Concluído = 0); transferência não é evasão.
+  @override
   Future<void> atualizarSituacaoAluno(String alunoId, String status) async {
     await _db.collection(colecaoAlunos).doc(alunoId).update({
       'statusMatricula': status,
       'evadiu_historico': StatusMatricula.rotuloParaIA(status),
       'situacaoAtualizadaEm': FieldValue.serverTimestamp(),
     });
-    limparCache();
+  }
+
+  // =========================================================================
+  // CONSULTAS PAGINADAS (painel de risco)
+  // =========================================================================
+  Query<Map<String, dynamic>> _alunosFiltrados(FiltroAlunos filtro) {
+    Query<Map<String, dynamic>> consulta = _db.collection(colecaoAlunos);
+    if (filtro.somenteAtivos) {
+      consulta = consulta.where(
+        'statusMatricula',
+        isEqualTo: StatusMatricula.ativo,
+      );
+    }
+    if (filtro.turma != null) {
+      consulta = consulta.where('turma', isEqualTo: filtro.turma);
+    }
+    return consulta;
+  }
+
+  /// 50 alunos por vez, já ordenados por risco no servidor (índices em
+  /// firestore.indexes.json). Com busca: prefixo do nome ou matrícula exata.
+  @override
+  Future<PaginaAlunos> buscarPagina(
+    FiltroAlunos filtro, {
+    Object? depoisDe,
+  }) async {
+    const limite = FonteAlunos.tamanhoPagina;
+    final termo = normalizarBusca(filtro.busca);
+    Query<Map<String, dynamic>> consulta;
+
+    if (RegExp(r'^\d+$').hasMatch(termo)) {
+      // Matrícula: número (cadastros novos) ou texto (cadastros antigos)
+      final snap = await _db
+          .collection(colecaoAlunos)
+          .where('matricula', whereIn: [int.parse(termo), termo])
+          .limit(limite)
+          .get();
+      return PaginaAlunos(
+        alunos: snap.docs.map((d) => Aluno.fromMap(d.data(), d.id)).toList(),
+      );
+    } else if (termo.isNotEmpty) {
+      consulta = _db.collection(colecaoAlunos);
+      if (filtro.somenteAtivos) {
+        consulta = consulta.where(
+          'statusMatricula',
+          isEqualTo: StatusMatricula.ativo,
+        );
+      }
+      consulta = consulta
+          .where('nomeBusca', isGreaterThanOrEqualTo: termo)
+          .where('nomeBusca', isLessThan: '$termo')
+          .orderBy('nomeBusca');
+    } else {
+      consulta = _alunosFiltrados(filtro);
+      if (filtro.nivel != null) {
+        consulta = consulta.where(
+          'classificacaoRisco',
+          isEqualTo: filtro.nivel!.rotulo,
+        );
+      }
+      consulta = consulta.orderBy('riscoEvasao', descending: true);
+    }
+
+    if (depoisDe is DocumentSnapshot) {
+      consulta = consulta.startAfterDocument(depoisDe);
+    }
+    final snap = await consulta.limit(limite).get();
+    return PaginaAlunos(
+      alunos: snap.docs.map((d) => Aluno.fromMap(d.data(), d.id)).toList(),
+      cursor: snap.docs.isEmpty ? null : snap.docs.last,
+      temMais: snap.docs.length == limite,
+    );
+  }
+
+  Future<int> _contar(Query<Map<String, dynamic>> consulta) async =>
+      (await consulta.count().get()).count ?? 0;
+
+  /// Contagens no servidor: custo de ~1 leitura por 1.000 alunos contados.
+  @override
+  Future<ContagemRisco> contarPorNivel(FiltroAlunos filtro) async {
+    final base = _alunosFiltrados(filtro);
+    final resultados = await Future.wait([
+      _contar(base),
+      for (final nivel in NivelRisco.values)
+        _contar(base.where('classificacaoRisco', isEqualTo: nivel.rotulo)),
+    ]);
+    return ContagemRisco(
+      total: resultados.first,
+      porNivel: {
+        for (var i = 0; i < NivelRisco.values.length; i++)
+          NivelRisco.values[i]: resultados[i + 1],
+      },
+    );
+  }
+
+  /// Turmas da configuração da escola + as que aparecem no resumo da API.
+  @override
+  Future<List<String>> listarTurmas() async {
+    final turmas = {...turmasDaEscola};
+    try {
+      turmas.addAll((await buscarResumoTurmas()).map((r) => r.turma));
+    } catch (_) {
+      // Sem resumo ainda: usa só a configuração
+    }
+    return turmas.toList()..sort();
   }
 
   // =========================================================================
@@ -187,96 +308,36 @@ class BancoDados {
     }
   }
 
-  Future<Map<String, dynamic>?> buscarFuncionarioCompleto(
-    String uidAuth,
-  ) async {
+  /// Equipe da escola: duas consultas (professores e funcionários), sem ler os
+  /// perfis de todos os usuários nem fazer uma leitura extra por pessoa.
+  Future<List<Map<String, dynamic>>> listarTodosFuncionariosCompletos() async {
     try {
-      DocumentSnapshot docGeral = await _db
-          .collection(colecaoGeral)
-          .doc(uidAuth)
-          .get();
-      if (!docGeral.exists) return null;
-
-      var dadosGeral = docGeral.data() as Map<String, dynamic>;
-      String perfil = (dadosGeral['perfil']?.toString() ?? '').toLowerCase();
-
-      String colecaoAlvo = colecaoFuncionarios;
-      if (perfil.contains('professor')) {
-        colecaoAlvo = colecaoProfessores;
-      }
-
-      DocumentSnapshot docEspecifico = await _db
-          .collection(colecaoAlvo)
-          .doc(uidAuth)
-          .get();
-
-      if (docEspecifico.exists) {
-        var dadosEspecificos = docEspecifico.data() as Map<String, dynamic>;
-
+      final resultados = await Future.wait([
+        _db.collection(colecaoProfessores).get(),
+        _db.collection(colecaoFuncionarios).get(),
+      ]);
+      Map<String, dynamic> pessoa(
+        QueryDocumentSnapshot<Map<String, dynamic>> doc,
+        String perfilPadrao,
+      ) {
+        final dados = doc.data();
         return {
-          ...dadosGeral,
-          ...dadosEspecificos,
-          'idAuth': uidAuth,
-          'telefone':
-              dadosEspecificos['telefone']?.toString() ?? 'Não informado',
-          'perfil':
-              dadosEspecificos['perfil']?.toString() ??
-              dadosGeral['perfil']?.toString() ??
-              'Funcionário',
+          ...dados,
+          'idAuth': doc.id,
+          'nome': dados['nome']?.toString() ?? 'Sem Nome',
+          'email': dados['email']?.toString() ?? '',
+          'telefone': dados['telefone']?.toString() ?? 'Não informado',
+          'perfil': dados['perfil']?.toString() ?? perfilPadrao,
         };
       }
 
-      return dadosGeral;
+      return [
+        ...resultados[0].docs.map((d) => pessoa(d, 'Professor')),
+        ...resultados[1].docs.map((d) => pessoa(d, 'Funcionário')),
+      ]..sort((a, b) => '${a['nome']}'.compareTo('${b['nome']}'));
     } catch (e) {
-      if (kDebugMode) print("❌ Erro ao buscar funcionário completo: $e");
-      return null;
-    }
-  }
-
-  Future<List<Map<String, dynamic>>> listarTodosFuncionariosCompletos() async {
-    try {
-      QuerySnapshot snapshotGeral = await _db.collection(colecaoGeral).get();
-      List<Map<String, dynamic>> listaCompleta = [];
-
-      for (var doc in snapshotGeral.docs) {
-        var dados = doc.data() as Map<String, dynamic>;
-        if (perfilCanonico(dados['perfil']) != perfilAluno) {
-          var detalheCompleto = await buscarFuncionarioCompleto(doc.id);
-          if (detalheCompleto != null) {
-            listaCompleta.add(detalheCompleto);
-          }
-        }
-      }
-      return listaCompleta;
-    } catch (e) {
-      if (kDebugMode) print("❌ Erro ao listar funcionários completos: $e");
+      if (kDebugMode) print("❌ Erro ao listar a equipe: $e");
       return [];
-    }
-  }
-
-  /// Uma única consulta: o documento do professor já tem nome, e-mail e disciplinas.
-  Future<List<Professor>> listarProfessores({
-    bool forcarAtualizacao = false,
-  }) async {
-    if (!forcarAtualizacao &&
-        _cacheProfessores != null &&
-        _ultimaAtualizacaoProfessores != null &&
-        DateTime.now().difference(_ultimaAtualizacaoProfessores!) <
-            _tempoValidadeCache) {
-      return _cacheProfessores!;
-    }
-
-    try {
-      final snapshot = await _db.collection(colecaoProfessores).get();
-      final lista = snapshot.docs
-          .map((doc) => Professor.fromMap(doc.data(), doc.id))
-          .toList();
-      _cacheProfessores = lista;
-      _ultimaAtualizacaoProfessores = DateTime.now();
-      return lista;
-    } catch (e) {
-      if (kDebugMode) print("❌ Erro ao listar professores: $e");
-      return _cacheProfessores ?? [];
     }
   }
 
@@ -344,60 +405,64 @@ class BancoDados {
           : double.parse(media.toStringAsFixed(2)),
       'notaAtualizadaEm': FieldValue.serverTimestamp(),
     });
-    limparCache();
     return media;
   }
 
   // =========================================================================
-  // INDICADORES DO PAINEL (calculados na hora, sem contadores no cliente)
+  // INDICADORES DO PAINEL (contagens no servidor, sem baixar documentos)
   // =========================================================================
-  Future<int> contarOcorrencias() async {
-    try {
-      final agregado = await _db.collection(colecaoOcorrencias).count().get();
-      return agregado.count ?? 0;
-    } catch (e) {
-      if (kDebugMode) print("❌ Erro ao contar ocorrências: $e");
-      return 0;
-    }
+  Future<int> contarOcorrencias() =>
+      _contar(_db.collection(colecaoOcorrencias));
+
+  Future<int> contarProfessores() =>
+      _contar(_db.collection(colecaoProfessores));
+
+  /// Resumo por turma gravado pela API (a média por agregação não existe no
+  /// Firestore do Windows desktop, por isso é calculada no servidor).
+  Future<List<ResumoTurma>> buscarResumoTurmas() async {
+    final snap = await _db.collection(colecaoResumoTurmas).get();
+    return snap.docs.map((doc) {
+      final d = doc.data();
+      return ResumoTurma(
+        turma: '${d['turma'] ?? doc.id}',
+        alunosAtivos: (d['alunosAtivos'] as num?)?.toInt() ?? 0,
+        alunosComNota: (d['alunosComNota'] as num?)?.toInt() ?? 0,
+        media: (d['media'] as num?)?.toDouble(),
+      );
+    }).toList()..sort((a, b) => a.turma.compareTo(b.turma));
   }
 
-  Map<String, double> calcularDesempenhoPorTurma(List<Aluno> alunos) {
-    Map<String, List<double>> mediasPorTurma = {};
+  /// Matrículas registradas pela secretaria em cada mês (12 contagens).
+  Future<List<int>> contarMatriculasPorMes(int ano) => Future.wait([
+    for (var mes = 1; mes <= 12; mes++)
+      _contar(
+        _db
+            .collection(colecaoMatriculas)
+            .where(
+              'data',
+              isGreaterThanOrEqualTo: Timestamp.fromDate(DateTime(ano, mes)),
+            )
+            .where(
+              'data',
+              isLessThan: Timestamp.fromDate(DateTime(ano, mes + 1)),
+            ),
+      ),
+  ]);
 
-    for (var aluno in alunos.where((a) => a.estaAtivo)) {
-      final media = aluno.mediaGeral;
-      if (media == null) continue;
-      final turma = aluno.turma.isNotEmpty ? aluno.turma : 'Sem Turma';
-      mediasPorTurma.putIfAbsent(turma, () => []).add(media);
-    }
-
-    Map<String, double> desempenhoFinal = {};
-    mediasPorTurma.forEach((turma, medias) {
-      double somaMedias = medias.reduce((a, b) => a + b);
-      desempenhoFinal[turma] = somaMedias / medias.length;
-    });
-
-    return desempenhoFinal;
-  }
-
-  /// Matrículas registradas pela secretaria em cada mês do ano.
-  Future<List<int>> buscarEvolucaoMatriculas(String ano) async {
-    final meses = List<int>.filled(12, 0);
-    try {
-      final inicio = DateTime(int.parse(ano));
-      final fim = DateTime(int.parse(ano) + 1);
-      final snapshot = await _db
-          .collection(colecaoMatriculas)
-          .where('data', isGreaterThanOrEqualTo: Timestamp.fromDate(inicio))
-          .where('data', isLessThan: Timestamp.fromDate(fim))
-          .get();
-      for (final doc in snapshot.docs) {
-        final data = doc.data()['data'];
-        if (data is Timestamp) meses[data.toDate().month - 1]++;
-      }
-    } catch (e) {
-      if (kDebugMode) print("❌ Erro ao buscar evolução de matrículas: $e");
-    }
-    return meses;
+  Future<IndicadoresPainel> carregarIndicadoresPainel(int ano) async {
+    final resultados = await Future.wait<Object>([
+      contarPorNivel(const FiltroAlunos()),
+      contarProfessores(),
+      contarOcorrencias(),
+      buscarResumoTurmas(),
+      contarMatriculasPorMes(ano),
+    ]);
+    return IndicadoresPainel(
+      risco: resultados[0] as ContagemRisco,
+      professores: resultados[1] as int,
+      ocorrencias: resultados[2] as int,
+      turmas: resultados[3] as List<ResumoTurma>,
+      matriculasPorMes: resultados[4] as List<int>,
+    );
   }
 }

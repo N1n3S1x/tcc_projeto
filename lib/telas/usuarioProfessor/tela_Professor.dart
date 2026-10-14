@@ -524,42 +524,41 @@ class _LancarNotasViewState extends State<LancarNotasView> {
     FocusScope.of(context).unfocus();
 
     setState(() => _isLoadingTabela = true);
-    bool sucessoGeral = true;
     int indexBim = getIndexBimestre();
-    final List<String> alterados = [];
+    final banco = BancoDados();
 
-    for (var aluno in _alunosCarregados) {
+    // Grava a nota e recalcula a média de cada aluno alterado, todos em
+    // paralelo (antes era um por vez: segundos de espera numa turma cheia)
+    Future<bool?> salvar(Map<String, dynamic> aluno) async {
       String uidAluno = aluno['uid'];
       String textoNota = _controladoresNotas[uidAluno]!.text.trim();
-
-      if (textoNota.isEmpty) continue;
+      if (textoNota.isEmpty) return null;
 
       double novaNota = double.tryParse(textoNota.replaceAll(',', '.')) ?? 0.0;
       List<double> arrayDeNotasAtual = List<double>.from(aluno['notas']);
+      if (novaNota == arrayDeNotasAtual[indexBim]) return null;
 
-      if (novaNota != arrayDeNotasAtual[indexBim]) {
-        bool salvo = await _professorService.atualizarNotaBimestre(
-          uidAluno: uidAluno,
-          disciplina: _disciplinaSelecionada!,
-          indexBimestre: indexBim,
-          novaNota: novaNota,
-          notasAtuais: arrayDeNotasAtual,
-        );
-        if (salvo) {
-          alterados.add(uidAluno);
-        } else {
-          sucessoGeral = false;
-        }
-      }
+      final salvo = await _professorService.atualizarNotaBimestre(
+        uidAluno: uidAluno,
+        disciplina: _disciplinaSelecionada!,
+        indexBimestre: indexBim,
+        novaNota: novaNota,
+        notasAtuais: arrayDeNotasAtual,
+      );
+      if (salvo) await banco.recalcularMediaGeral(uidAluno);
+      return salvo;
     }
 
-    // Nota mudou: atualiza a média geral e pede à API o recálculo do risco
+    final resultados = await Future.wait(_alunosCarregados.map(salvar));
+    final bool sucessoGeral = !resultados.contains(false);
+    final List<String> alterados = [
+      for (var i = 0; i < resultados.length; i++)
+        if (resultados[i] == true) _alunosCarregados[i]['uid'] as String,
+    ];
+
+    // Nota mudou: pede à API o recálculo do risco (uma chamada para a turma)
     String avisoIA = '';
     if (alterados.isNotEmpty) {
-      final banco = BancoDados();
-      for (final uid in alterados) {
-        await banco.recalcularMediaGeral(uid);
-      }
       final resumo = await ApiIA.recalcularRiscos(alunoIds: alterados);
       avisoIA = resumo == null
           ? ' O risco será recalculado quando a API de IA responder.'

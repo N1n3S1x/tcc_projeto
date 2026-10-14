@@ -22,7 +22,7 @@ import random
 import sys
 
 import gerar_dados_ficticios
-from preprocessamento import normalizar_perfil
+from preprocessamento import normalizar_busca, normalizar_perfil
 from repositorio import conectar_firestore
 from servico_risco import ServicoRisco
 
@@ -78,7 +78,7 @@ def gravar_aluno(db, aluno_id: str, doc: dict, notas: dict, servico: ServicoRisc
     from firebase_admin import firestore
 
     ref = db.collection("alunos").document(aluno_id)
-    ref.set({**doc, "criadoEm": firestore.SERVER_TIMESTAMP}, merge=True)
+    ref.set({**doc, "nomeBusca": normalizar_busca(doc["nome"]), "criadoEm": firestore.SERVER_TIMESTAMP}, merge=True)
     for disciplina, lista in notas.items():
         ref.collection("disciplinas").document(disciplina).set({"nome": disciplina, "notas": lista})
     resultado = servico.avaliar_documento(doc)  # mesmo cálculo da API
@@ -133,6 +133,7 @@ def main() -> None:
         for snap in demos:
             db.recursive_delete(snap.reference)
         print(f"{len(demos)} aluno(s) de demonstração removido(s).")
+        repositorio.atualizar_resumo_turmas(TURMAS)
         return
 
     servico = ServicoRisco.carregar_arquivo(gerar_dados_ficticios.PASTA / "modelo" / "modelo_fuzzy_artmap.json")
@@ -167,6 +168,8 @@ def main() -> None:
             classificacao = gravar_aluno(db, f"demo-{i + 1:03d}", {**doc, "demo": True}, notas, servico)
             contagem[classificacao] = contagem.get(classificacao, 0) + 1
         print(f"{args.alunos_demo} alunos de demonstração criados: {contagem}")
+
+    repositorio.atualizar_resumo_turmas(TURMAS)  # visão geral da diretoria (média por turma)
 
 
 if __name__ == "__main__":

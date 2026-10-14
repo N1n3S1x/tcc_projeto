@@ -11,6 +11,8 @@ if str(PASTA_IA) not in sys.path:
 
 ARQUIVO_MODELO = PASTA_IA / "modelo" / "modelo_fuzzy_artmap.json"
 
+from preprocessamento import slug  # noqa: E402
+
 
 class RepositorioMemoria:
     def __init__(self, alunos=None, usuarios=None):
@@ -18,6 +20,8 @@ class RepositorioMemoria:
         self.usuarios = dict(usuarios or {})
         self.historico: dict[str, list] = {}
         self.modelos: dict[str, dict] = {}
+        self.resumos: dict[str, dict] = {}
+        self.gravacoes = 0  # operações de escrita (para testar que nada é regravado à toa)
 
     def obter_aluno(self, aluno_id):
         doc = self.alunos.get(aluno_id)
@@ -30,9 +34,37 @@ class RepositorioMemoria:
     def listar_desfechos(self):
         return [(i, dict(d)) for i, d in self.alunos.items() if d.get("statusMatricula") in ("Evadido", "Concluído")]
 
-    def salvar_risco(self, aluno_id, campos, historico):
-        self.alunos[aluno_id].update(campos)
-        self.historico.setdefault(aluno_id, []).append(historico)
+    def gravar_resultados(self, itens):
+        alterados = 0
+        for aluno_id, campos, historico in itens:
+            if not campos and not historico:
+                continue
+            if campos:
+                self.alunos[aluno_id].update(campos)
+                self.gravacoes += 1
+            if historico:
+                self.historico.setdefault(aluno_id, []).append(historico)
+                self.gravacoes += 1
+            alterados += 1
+        return alterados
+
+    def atualizar_resumo_turmas(self, turmas):
+        for turma in {t for t in turmas if t}:
+            ativos = [d for d in self.alunos.values() if d.get("turma") == turma and d.get("statusMatricula") == "Ativo"]
+            if not ativos:
+                self.resumos.pop(slug(turma), None)
+                continue
+            notas = [d["notaMediaGeral"] for d in ativos if isinstance(d.get("notaMediaGeral"), (int, float))]
+            self.resumos[slug(turma)] = {
+                "turma": turma,
+                "alunosAtivos": len(ativos),
+                "alunosComNota": len(notas),
+                "media": sum(notas) / len(notas) if notas else None,
+            }
+
+    def remover_resumos_exceto(self, turmas):
+        manter = {slug(t) for t in turmas if t}
+        self.resumos = {k: v for k, v in self.resumos.items() if k in manter}
 
     def marcar_desfecho_aprendido(self, aluno_id, info):
         self.alunos[aluno_id]["desfechoAprendido"] = dict(info)

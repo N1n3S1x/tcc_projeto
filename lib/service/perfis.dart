@@ -2,6 +2,8 @@
 // variações ('direcao', 'Diretor', 'Secretário'...); a forma canônica abaixo é a
 // mesma usada pelas regras do Firestore (firestore.rules) e pela API (ia/).
 
+import 'package:sistema_tcc_final/service/texto.dart';
+
 const String perfilAluno = 'aluno';
 const String perfilProfessor = 'professor';
 const String perfilDirecao = 'direcao';
@@ -24,17 +26,6 @@ const Map<String, String> _sinonimos = {
   'aluna': perfilAluno,
 };
 
-String _semAcento(String texto) {
-  const de = 'áàâãäéèêëíìîïóòôõöúùûüç';
-  const para = 'aaaaaeeeeiiiiooooouuuuc';
-  final buffer = StringBuffer();
-  for (final c in texto.trim().toLowerCase().split('')) {
-    final i = de.indexOf(c);
-    buffer.write(i >= 0 ? para[i] : c);
-  }
-  return buffer.toString();
-}
-
 /// Forma canônica do perfil, ou null se o valor não for reconhecido.
 String? perfilCanonico(Object? valor) =>
-    valor == null ? null : _sinonimos[_semAcento(valor.toString())];
+    valor == null ? null : _sinonimos[semAcento(valor.toString()).trim()];
