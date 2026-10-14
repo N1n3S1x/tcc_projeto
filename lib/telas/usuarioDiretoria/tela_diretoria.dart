@@ -650,7 +650,9 @@ class _TelaDiretoriaState extends State<TelaDiretoria> {
         ),
         child: const Center(
           child: Text(
-            "Nenhuma nota lançada ainda para gerar o gráfico.",
+            // O resumo (coleção estatisticas_turmas) é criado pela API, não pelo app
+            "Resumo por turma ainda não gerado. Ele é criado pela API ao recalcular "
+            "os riscos (seção Alunos > \"Recalcular riscos\") e após lançar notas ou chamadas.",
             style: TextStyle(color: Colors.grey),
           ),
         ),
