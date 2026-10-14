@@ -947,101 +947,107 @@ class _TelaSecretariaState extends State<TelaSecretaria> {
                     var docs = snapshot.data!.docs;
                     final temMais = docs.length >= _limiteMatriculas;
 
-                    final tabela = SizedBox(
-                      width: double.infinity,
-                      child: DataTable(
-                        headingRowColor: WidgetStateProperty.all(
-                          const Color(0xFFF8FAFC),
-                        ),
-                        dividerThickness: 1,
-                        columns: const [
-                          DataColumn(
-                            label: Text(
-                              "Aluno",
-                              style: TextStyle(fontWeight: FontWeight.bold),
-                            ),
-                          ),
-                          DataColumn(
-                            label: Text(
-                              "Turma",
-                              style: TextStyle(fontWeight: FontWeight.bold),
-                            ),
-                          ),
-                          DataColumn(
-                            label: Text(
-                              "Responsável",
-                              style: TextStyle(fontWeight: FontWeight.bold),
-                            ),
-                          ),
-                          DataColumn(
-                            label: Text(
-                              "Status",
-                              style: TextStyle(fontWeight: FontWeight.bold),
-                            ),
-                          ),
-                        ],
-                        rows: docs.map((doc) {
-                          var data = doc.data() as Map<String, dynamic>;
-
-                          String nomeDoAluno =
-                              data['nomeAluno'] ??
-                              data['aluno'] ??
-                              data['nome'] ??
-                              'Não informado';
-                          String turma = data['turma'] ?? 'Sem Turma';
-                          String nomeDoResponsavel =
-                              data['nomeResponsavel'] ??
-                              data['responsavel'] ??
-                              'Não informado';
-                          String status = data['status'] ?? 'Confirmada';
-
-                          return DataRow(
-                            cells: [
-                              DataCell(
-                                Text(
-                                  nomeDoAluno,
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w500,
-                                  ),
-                                ),
-                              ),
-                              DataCell(Text(turma)),
-                              DataCell(Text(nomeDoResponsavel)),
-                              DataCell(
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 10,
-                                    vertical: 4,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: Colors.green.withAlpha(25),
-                                    borderRadius: BorderRadius.circular(20),
-                                  ),
-                                  child: Text(
-                                    status,
-                                    style: const TextStyle(
-                                      color: Colors.green,
-                                      fontWeight: FontWeight.bold,
-                                      fontSize: 12,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ],
-                          );
-                        }).toList(),
+                    final tabela = DataTable(
+                      headingRowColor: WidgetStateProperty.all(
+                        const Color(0xFFF8FAFC),
                       ),
+                      dividerThickness: 1,
+                      columns: const [
+                        DataColumn(
+                          label: Text(
+                            "Aluno",
+                            style: TextStyle(fontWeight: FontWeight.bold),
+                          ),
+                        ),
+                        DataColumn(
+                          label: Text(
+                            "Turma",
+                            style: TextStyle(fontWeight: FontWeight.bold),
+                          ),
+                        ),
+                        DataColumn(
+                          label: Text(
+                            "Responsável",
+                            style: TextStyle(fontWeight: FontWeight.bold),
+                          ),
+                        ),
+                        DataColumn(
+                          label: Text(
+                            "Status",
+                            style: TextStyle(fontWeight: FontWeight.bold),
+                          ),
+                        ),
+                      ],
+                      rows: docs.map((doc) {
+                        var data = doc.data() as Map<String, dynamic>;
+
+                        String nomeDoAluno =
+                            data['nomeAluno'] ??
+                            data['aluno'] ??
+                            data['nome'] ??
+                            'Não informado';
+                        String turma = data['turma'] ?? 'Sem Turma';
+                        String nomeDoResponsavel =
+                            data['nomeResponsavel'] ??
+                            data['responsavel'] ??
+                            'Não informado';
+                        String status = data['status'] ?? 'Confirmada';
+
+                        return DataRow(
+                          cells: [
+                            DataCell(
+                              Text(
+                                nomeDoAluno,
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                            ),
+                            DataCell(Text(turma)),
+                            DataCell(Text(nomeDoResponsavel)),
+                            DataCell(
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 4,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: Colors.green.withAlpha(25),
+                                  borderRadius: BorderRadius.circular(20),
+                                ),
+                                child: Text(
+                                  status,
+                                  style: const TextStyle(
+                                    color: Colors.green,
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 12,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        );
+                      }).toList(),
                     );
 
                     return Column(
                       children: [
-                        // Rolagem lateral em telas estreitas (Android)
-                        SingleChildScrollView(
-                          scrollDirection: Axis.horizontal,
-                          child: ConstrainedBox(
-                            constraints: const BoxConstraints(minWidth: 600),
-                            child: tabela,
-                          ),
+                        // Ocupa toda a largura; em telas estreitas (Android)
+                        // rola para o lado. Dentro da rolagem lateral a largura
+                        // é infinita, então o mínimo vem do LayoutBuilder (um
+                        // width: double.infinity aqui deixava a caixa sem tamanho
+                        // e causava "Cannot hit test a render box with no size").
+                        LayoutBuilder(
+                          builder: (context, restricoes) =>
+                              SingleChildScrollView(
+                                scrollDirection: Axis.horizontal,
+                                child: ConstrainedBox(
+                                  constraints: BoxConstraints(
+                                    minWidth: restricoes.maxWidth,
+                                  ),
+                                  child: tabela,
+                                ),
+                              ),
                         ),
                         if (temMais)
                           Padding(
