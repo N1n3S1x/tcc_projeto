@@ -53,7 +53,25 @@ class TestServicoComModeloPublicado(unittest.TestCase):
     def test_renda_nao_informada_ainda_permite_o_calculo(self):
         resultado = self.servico.avaliar_documento({**ATIVO, "frequencia": 50, "notaMediaGeral": 3.0})
         self.assertIsNotNone(resultado.risco)
-        self.assertTrue(any("não informada" in f for f in resultado.fatores))
+        self.assertIsNone(resultado.entrada["faixaRenda"])
+
+    def test_renda_nao_aparece_nos_textos_lidos_por_professores(self):
+        for faixa in ("baixa", "media", "alta", None):
+            resultado = self.servico.avaliar(40, 3.0, faixa)
+            textos = " ".join([*resultado.fatores, resultado.perfil or ""]).lower()
+            self.assertNotIn("renda", textos, faixa)
+            self.assertNotIn("salário", textos, faixa)
+
+    def test_concluinte_com_intervencao_nao_ensina_o_modelo(self):
+        concluiu = {"statusMatricula": "Concluído", "frequencia": 60.0, "notaMediaGeral": 5.0, "faixaRenda": "baixa"}
+        caso, _ = ServicoRisco.caso_de_treino(concluiu)
+        self.assertEqual(caso[1], 0)
+        caso, motivo = ServicoRisco.caso_de_treino({**concluiu, "totalIntervencoes": 2})
+        self.assertIsNone(caso)
+        self.assertIn("intervenção", motivo)
+        # Evadiu mesmo com a intervenção: o desfecho é certo e continua no treino
+        caso, _ = ServicoRisco.caso_de_treino({**concluiu, "statusMatricula": "Evadido", "totalIntervencoes": 2})
+        self.assertEqual(caso[1], 1)
 
     def test_campos_gravados_no_firestore(self):
         campos = self.servico.avaliar(80, 6.0, "media").campos_aluno()

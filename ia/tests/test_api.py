@@ -23,7 +23,7 @@ def cabecalho(token):
     return {"Authorization": f"Bearer {token}"}
 
 
-class TestAPI(unittest.TestCase):
+class BaseAPI(unittest.TestCase):
     def setUp(self):
         self.repo = apoio.RepositorioMemoria(
             alunos={
@@ -41,14 +41,18 @@ class TestAPI(unittest.TestCase):
             usuarios=PERFIS,
         )
         self.config = Configuracao(exigir_autenticacao=True)
+        self.contas = apoio.ContasMemoria({"u-dir": "dir@escola.test", "u-prof": "prof@escola.test"})
         self.app = criar_app(
             servico=ServicoRisco.carregar_arquivo(apoio.ARQUIVO_MODELO),
             repositorio=self.repo,
             config=self.config,
             verificar_token=verificar_token_falso,
+            contas=self.contas,
         )
         self.cliente = TestClient(self.app)
 
+
+class TestAPI(BaseAPI):
     def test_status_publico(self):
         resposta = self.cliente.get("/")
         self.assertEqual(resposta.status_code, 200)
@@ -85,6 +89,18 @@ class TestAPI(unittest.TestCase):
         # Resumo da turma atualizado no servidor (o app não precisa baixar os alunos)
         self.assertEqual(self.repo.resumos["9o-ano-a"]["alunosAtivos"], 2)  # a5 ainda sem situação
         self.assertEqual(self.repo.resumos["9o-ano-a"]["media"], 3.0)
+
+    def test_renda_vem_da_subcolecao_privada(self):
+        self.repo.alunos["a6"] = {"nome": "Gil", "statusMatricula": "Ativo", "frequencia": 50.0, "notaMediaGeral": 4.0}
+        self.repo.privados["a6"] = {"faixaRenda": "alta"}
+        resposta = self.cliente.post("/alunos/a6/risco", headers=cabecalho("t-sec")).json()
+        self.assertEqual(resposta["entrada"]["faixaRenda"], "alta")
+
+    def test_resposta_para_professor_nao_traz_a_renda(self):
+        resposta = self.cliente.post("/alunos/a1/risco", headers=cabecalho("t-prof")).json()
+        self.assertNotIn("entrada", resposta)
+        self.assertNotIn("baixa", str(resposta))
+        self.assertEqual(resposta["classificacao"], "Alto")
 
     def test_sem_mudanca_nada_e_regravado(self):
         self.cliente.post("/alunos/a1/risco", headers=cabecalho("t-prof"))
@@ -140,6 +156,22 @@ class TestAPI(unittest.TestCase):
         self.assertFalse(resposta["aprendido"])
         self.assertNotIn("atual", self.repo.modelos)
 
+    def test_concluinte_com_intervencao_nao_e_aprendido(self):
+        self.repo.alunos["a6"] = {"nome": "Gil", "turma": "8º Ano B", "statusMatricula": "Concluído", "frequencia": 60.0,
+                                  "notaMediaGeral": 5.0, "faixaRenda": "baixa", "totalIntervencoes": 1}
+        resposta = self.cliente.post("/alunos/a6/desfecho", headers=cabecalho("t-dir")).json()
+        self.assertFalse(resposta["aprendido"])
+        self.assertIn("intervenção", resposta["mensagem"])
+        self.assertNotIn("atual", self.repo.modelos)
+
+    def test_retreino_ignora_concluinte_com_intervencao(self):
+        self.repo.alunos["a6"] = {"nome": "Gil", "turma": "8º Ano B", "statusMatricula": "Concluído", "frequencia": 60.0,
+                                  "notaMediaGeral": 5.0, "faixaRenda": "baixa", "totalIntervencoes": 1}
+        self.cliente.post("/modelo/retreinar", headers=cabecalho("t-dir"))
+        self.app.state.thread_retreino.join(timeout=120)
+        origem = self.app.state.retreino["origemDados"]
+        self.assertEqual((origem["casos_reais"], origem["casos_ignorados"]), (1, 1))
+
     def test_retreino_publica_modelo_aprovado(self):
         self.assertEqual(self.cliente.post("/modelo/retreinar", headers=cabecalho("t-sec")).status_code, 403)
         self.assertEqual(self.cliente.post("/modelo/retreinar", headers=cabecalho("t-dir")).status_code, 202)
@@ -169,6 +201,99 @@ class TestAPI(unittest.TestCase):
             self.assertEqual(resposta.headers.get("access-control-allow-origin") == origem, permitido, origem)
 
 
+class TestContas(BaseAPI):
+    PROFESSOR = {"nome": "Rita Lima", "email": "Rita@Escola.test", "turmas": ["9º Ano A"], "disciplinas": ["Matemática"]}
+
+    def _acesso(self, aluno="a1", email="ana@familia.test", token="t-sec"):
+        return self.cliente.post(f"/contas/aluno/{aluno}", json={"email": email}, headers=cabecalho(token))
+
+    def test_so_direcao_e_secretaria_criam_contas(self):
+        self.assertEqual(self.cliente.post("/contas/aluno/a1", json={"email": "a@b.co"}).status_code, 401)
+        for token in ("t-prof", "t-aluno"):
+            self.assertEqual(self._acesso(token=token).status_code, 403)
+            resposta = self.cliente.post("/contas/professor", json=self.PROFESSOR, headers=cabecalho(token))
+            self.assertEqual(resposta.status_code, 403)
+            self.assertEqual(self.cliente.post("/contas/a1/link-senha", headers=cabecalho(token)).status_code, 403)
+        self.assertEqual(self.contas.perfis, {})
+
+    def test_conta_do_aluno_usa_o_id_da_matricula(self):
+        resposta = self._acesso(email="Ana@Familia.test")
+        self.assertEqual(resposta.status_code, 200)
+        dados = resposta.json()
+        self.assertEqual((dados["uid"], dados["email"], dados["novaConta"]), ("a1", "ana@familia.test", True))
+        self.assertIn("redefinir", dados["link"])
+        self.assertEqual(self.contas.contas["a1"], "ana@familia.test")
+        self.assertEqual(self.contas.perfis["a1"], "aluno")
+        self.assertEqual(self.repo.usuarios["a1"], "aluno")
+        self.assertTrue(self.repo.alunos["a1"]["temAcesso"])
+        self.assertNotIn("email", self.repo.alunos["a1"])  # e-mail só em privado/dados
+        self.assertEqual(self.repo.privados["a1"]["email"], "ana@familia.test")
+
+    def test_repetir_o_pedido_so_gera_novo_link(self):
+        self._acesso()
+        segunda = self._acesso()
+        self.assertEqual(segunda.status_code, 200)
+        self.assertFalse(segunda.json()["novaConta"])
+        self.assertEqual(len([e for e in self.contas.contas.values() if e == "ana@familia.test"]), 1)
+
+    def test_outro_email_nao_troca_a_conta_do_aluno(self):
+        self._acesso()
+        resposta = self._acesso(email="outra@familia.test")
+        self.assertEqual(resposta.status_code, 409)
+        self.assertEqual(self.contas.contas["a1"], "ana@familia.test")
+
+    def test_email_de_outra_conta_e_recusado(self):
+        resposta = self._acesso(email="dir@escola.test")
+        self.assertEqual(resposta.status_code, 409)
+        self.assertNotIn("a1", self.contas.contas)
+
+    def test_aluno_inexistente_e_email_invalido(self):
+        self.assertEqual(self._acesso(aluno="zz").status_code, 404)
+        self.assertEqual(self._acesso(email="sem-arroba").status_code, 422)
+
+    def test_aluno_criado_com_uid_da_direcao_nao_toma_a_conta(self):
+        # Secretaria poderia gravar alunos/u-dir: o pedido não pode virar acesso à conta da direção
+        self.repo.alunos["u-dir"] = {"nome": "Falso", "statusMatricula": "Ativo"}
+        resposta = self._acesso(aluno="u-dir", email="dir@escola.test")
+        self.assertEqual(resposta.status_code, 409)
+        self.assertNotIn("u-dir", self.contas.perfis)
+        self.assertEqual(self.repo.usuarios["u-dir"], "Diretor")
+
+    def test_falha_ao_gravar_nao_deixa_conta_orfa(self):
+        self.repo.falhar_registro = True
+        cliente = TestClient(self.app, raise_server_exceptions=False)
+        resposta = cliente.post("/contas/aluno/a1", json={"email": "ana@familia.test"}, headers=cabecalho("t-sec"))
+        self.assertEqual(resposta.status_code, 500)
+        self.assertNotIn("a1", self.contas.contas)
+        resposta = cliente.post("/contas/professor", json=self.PROFESSOR, headers=cabecalho("t-sec"))
+        self.assertEqual(resposta.status_code, 500)
+        self.assertNotIn("rita@escola.test", self.contas.contas.values())
+
+    def test_conta_do_professor(self):
+        resposta = self.cliente.post("/contas/professor", json=self.PROFESSOR, headers=cabecalho("t-dir"))
+        self.assertEqual(resposta.status_code, 201)
+        uid = resposta.json()["uid"]
+        self.assertEqual(self.contas.perfis[uid], "professor")
+        self.assertEqual(self.repo.usuarios[uid], "professor")
+        self.assertEqual(self.repo.professores[uid]["email"], "rita@escola.test")
+        self.assertEqual(self.repo.professores[uid]["turmas"], ["9º Ano A"])
+        self.assertIn("redefinir", resposta.json()["link"])
+
+    def test_conta_existente_nao_vira_professor(self):
+        # Alguém se cadastrou com o e-mail do professor antes da secretaria e sabe a senha
+        self.contas.contas["invasor"] = "rita@escola.test"
+        resposta = self.cliente.post("/contas/professor", json=self.PROFESSOR, headers=cabecalho("t-sec"))
+        self.assertEqual(resposta.status_code, 409)
+        self.assertNotIn("invasor", self.contas.perfis)
+
+    def test_link_de_senha_so_para_aluno_e_professor(self):
+        self.assertEqual(self.cliente.post("/contas/u-prof/link-senha", headers=cabecalho("t-sec")).status_code, 200)
+        self.assertEqual(self.cliente.post("/contas/u-dir/link-senha", headers=cabecalho("t-sec")).status_code, 403)
+        self.assertEqual(self.cliente.post("/contas/u-sec/link-senha", headers=cabecalho("t-dir")).status_code, 403)
+        self.assertEqual(self.cliente.post("/contas/zz/link-senha", headers=cabecalho("t-dir")).status_code, 403)
+        self.assertEqual(self.cliente.post("/contas/u-aluno/link-senha", headers=cabecalho("t-sec")).status_code, 404)
+
+
 class TestModoDesenvolvimento(unittest.TestCase):
     def test_sem_autenticacao_e_sem_banco(self):
         app = criar_app(
@@ -179,6 +304,7 @@ class TestModoDesenvolvimento(unittest.TestCase):
         cliente = TestClient(app)
         self.assertEqual(cliente.post("/prever-evasao", json={"frequencia": 50, "nota_media": 4}).status_code, 200)
         self.assertEqual(cliente.post("/alunos/a1/risco").status_code, 503)
+        self.assertEqual(cliente.post("/contas/aluno/a1", json={"email": "a@b.co"}).status_code, 503)
 
 
 if __name__ == "__main__":

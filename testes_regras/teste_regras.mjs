@@ -12,11 +12,13 @@ import {
 import {
   addDoc,
   collection,
+  deleteDoc,
   deleteField,
   doc,
   getCountFromServer,
   getDoc,
   getDocs,
+  increment,
   limit,
   orderBy,
   query,
@@ -59,6 +61,13 @@ beforeEach(async () => {
       riscoEvasao: 0.2, classificacaoRisco: "Baixo", aulasRegistradas: 10, faltas: 1,
     });
     await setDoc(doc(db, "alunos/aluno2"), { nome: "Ana", turma: "9º Ano A", statusMatricula: "Ativo" });
+    await setDoc(doc(db, "alunos/aluno1/privado/dados"), {
+      cpf: "000.000.000-00", faixaRenda: "baixa", responsavel: { nome: "Rui", telefone: "9" },
+    });
+    await setDoc(doc(db, "alunos/aluno2/privado/dados"), { cpf: "111.111.111-11" });
+    await setDoc(doc(db, "alunos/aluno1/intervencoes/i1"), {
+      tipo: "Contato com a família", descricao: "Ligação", responsavelUid: "sec", status: "Em andamento",
+    });
     await setDoc(doc(db, "alunos/aluno1/disciplinas/Matemática"), { nome: "Matemática", notas: [8, 0, 0, 0] });
     await setDoc(doc(db, "ocorrencias/o1"), { professorUid: "prof", alunoUid: "aluno1" });
     await setDoc(doc(db, "ocorrencias/o2"), { professorUid: "outro", alunoUid: "aluno2" });
@@ -94,6 +103,14 @@ describe("aluno", () => {
     await assertFails(setDoc(doc(db, "alunos/aluno1/disciplinas/Matemática"), { notas: [10, 10, 10, 10] }));
   });
 
+  test("lê os próprios dados privados, mas não os altera nem vê as intervenções", async () => {
+    const db = como("aluno1");
+    await assertSucceeds(getDoc(doc(db, "alunos/aluno1/privado/dados")));
+    await assertFails(getDoc(doc(db, "alunos/aluno2/privado/dados")));
+    await assertFails(setDoc(doc(db, "alunos/aluno1/privado/dados"), { faixaRenda: "alta" }, { merge: true }));
+    await assertFails(getDocs(collection(db, "alunos/aluno1/intervencoes")));
+  });
+
   test("ninguém se promove", async () => {
     await assertFails(updateDoc(doc(como("aluno1"), "DBSistemaTCC/aluno1"), { perfil: "direcao" }));
     await assertSucceeds(updateDoc(doc(como("aluno1"), "DBSistemaTCC/aluno1"), { nome: "João S." }));
@@ -119,6 +136,10 @@ describe("professor", () => {
     await assertFails(updateDoc(doc(db, "alunos/aluno1"), { statusMatricula: "Evadido" }));
     await assertFails(getDocs(collection(db, "matriculas")));
     await assertFails(getDoc(doc(db, "alunos/aluno1/historicoRisco/h1")));
+    await assertFails(getDoc(doc(db, "alunos/aluno1/privado/dados"))); // CPF, renda, responsável
+    await assertFails(setDoc(doc(db, "alunos/aluno1/privado/dados"), { cpf: "x" }, { merge: true }));
+    await assertFails(getDocs(collection(db, "alunos/aluno1/intervencoes")));
+    await assertFails(addDoc(collection(db, "alunos/aluno1/intervencoes"), { responsavelUid: "prof" }));
     await assertSucceeds(getDoc(doc(db, "professores/prof")));
     await assertFails(getDoc(doc(db, "funcionarios/dir")));
   });
@@ -162,7 +183,7 @@ describe("gestão", () => {
   test("secretaria matricula sem gravar campos de risco", async () => {
     const db = como("sec");
     const base = {
-      nome: "Bia", turma: "8º Ano B", faixaRenda: "baixa", statusMatricula: "Ativo",
+      nome: "Bia", turma: "8º Ano B", statusMatricula: "Ativo",
       aulasRegistradas: 0, faltas: 0, faltasJustificadas: 0, criadoEm: serverTimestamp(),
     };
     await assertSucceeds(addDoc(collection(db, "alunos"), base));
@@ -176,6 +197,87 @@ describe("gestão", () => {
     await assertFails(addDoc(collection(db, "alunos"), { ...base, riscoEvasao: null, perfilRisco: "forjado" }));
     await assertSucceeds(addDoc(collection(db, "matriculas"), { aluno: "Bia", turma: "8º Ano B", status: "Confirmada" }));
   });
+
+  test("matrícula: dados pessoais só na subcoleção privada, gravados junto com o aluno", async () => {
+    const db = como("sec");
+    const base = { nome: "Bia", turma: "8º Ano B", statusMatricula: "Ativo", riscoEvasao: null };
+    const lote = writeBatch(db);
+    const aluno = doc(collection(db, "alunos"));
+    lote.set(aluno, base);
+    lote.set(doc(db, `alunos/${aluno.id}/privado/dados`), {
+      cpf: "000", dataNascimento: "01/01/2012", responsavel: { nome: "Rui", telefone: "9" }, faixaRenda: "baixa",
+    });
+    lote.set(doc(collection(db, "matriculas")), { alunoUid: aluno.id, aluno: "Bia", status: "Confirmada" });
+    await assertSucceeds(lote.commit());
+    for (const pessoal of [{ cpf: "000" }, { faixaRenda: "baixa" }, { telefone: "9" }, { email: "a@b.co" }]) {
+      await assertFails(addDoc(collection(db, "alunos"), { ...base, ...pessoal }));
+      await assertFails(updateDoc(doc(db, "alunos/aluno2"), pessoal));
+    }
+    // Nem a direção recoloca dados pessoais no documento que os professores leem
+    await assertFails(updateDoc(doc(como("dir"), "alunos/aluno2"), { responsavel: { nome: "Rui" } }));
+  });
+
+  test("gestão lê e corrige os dados privados", async () => {
+    for (const uid of ["dir", "sec", "coord"]) {
+      await assertSucceeds(getDoc(doc(como(uid), "alunos/aluno1/privado/dados")));
+    }
+    await assertSucceeds(setDoc(doc(como("sec"), "alunos/aluno1/privado/dados"), { telefone: "8" }, { merge: true }));
+  });
+
+  test("intervenções: assinadas por quem registra e só o desfecho muda depois", async () => {
+    const db = como("sec");
+    await assertSucceeds(getDocs(collection(db, "alunos/aluno1/intervencoes")));
+    const nova = { tipo: "Reforço escolar", descricao: "Matemática", status: "Em andamento" };
+    await assertSucceeds(addDoc(collection(db, "alunos/aluno1/intervencoes"), { ...nova, responsavelUid: "sec" }));
+    await assertFails(addDoc(collection(db, "alunos/aluno1/intervencoes"), { ...nova, responsavelUid: "dir" }));
+    await assertFails(addDoc(collection(db, "alunos/aluno1/intervencoes"), nova));
+    await assertSucceeds(updateDoc(doc(db, "alunos/aluno1/intervencoes/i1"), {
+      status: "Concluída", resultado: "Família compareceu", concluidaEm: serverTimestamp(), concluidaPorNome: "Pedro",
+    }));
+    await assertFails(updateDoc(doc(db, "alunos/aluno1/intervencoes/i1"), { descricao: "Reescrita" }));
+    await assertFails(updateDoc(doc(db, "alunos/aluno1/intervencoes/i1"), { responsavelUid: "dir" }));
+    await assertFails(deleteDoc(doc(db, "alunos/aluno1/intervencoes/i1")));
+    await assertSucceeds(deleteDoc(doc(como("dir"), "alunos/aluno1/intervencoes/i1")));
+    // O contador usado pelo painel e pelo treino é gravado junto com a intervenção
+    await assertSucceeds(updateDoc(doc(db, "alunos/aluno1"), {
+      totalIntervencoes: increment(1), ultimaIntervencaoEm: serverTimestamp(),
+    }));
+  });
+
+  test("ficha do aluno: histórico e ocorrências", async () => {
+    const db = como("coord");
+    await assertSucceeds(getDocs(query(collection(db, "alunos/aluno1/historicoRisco"), orderBy("em", "desc"), limit(20))));
+    await assertSucceeds(getDocs(query(collection(db, "ocorrencias"), where("alunoUid", "==", "aluno1"), limit(20))));
+    await assertFails(addDoc(collection(db, "alunos/aluno1/historicoRisco"), { para: "Baixo" }));
+  });
+
+  test("gestão atualiza turmas e disciplinas do professor", async () => {
+    await assertSucceeds(updateDoc(doc(como("sec"), "professores/prof"), { turmas: ["9º Ano B"], disciplinas: ["Artes"] }));
+    await assertFails(updateDoc(doc(como("prof"), "professores/prof"), { turmas: ["9º Ano B"] }));
+    await assertFails(updateDoc(doc(como("aluno1"), "professores/prof"), { turmas: [] }));
+  });
+
+  test("calendário: gestão cria e apaga, os demais não acessam", async () => {
+    const db = como("sec");
+    const evento = { titulo: "Reunião de pais", data: new Date(2026, 10, 20), criadoPorUid: "sec" };
+    const criado = await assertSucceeds(addDoc(collection(db, "eventos"), evento));
+    await assertSucceeds(getDocs(query(collection(db, "eventos"), where("data", ">=", new Date(2026, 10, 1)), orderBy("data"))));
+    await assertFails(addDoc(collection(db, "eventos"), { ...evento, criadoPorUid: "dir" }));
+    await assertFails(addDoc(collection(como("prof"), "eventos"), { ...evento, criadoPorUid: "prof" }));
+    await assertFails(getDocs(collection(como("aluno1"), "eventos")));
+    await assertFails(updateDoc(doc(db, `eventos/${criado.id}`), { titulo: "Outro" }));
+    await assertSucceeds(deleteDoc(doc(db, `eventos/${criado.id}`)));
+  });
+
+  for (const [descricao, claims] of [
+    ['perfil antigo "Diretor" no banco', undefined],
+    ["perfil no custom claim", { perfil: "direcao" }],
+  ]) {
+    test(`calendário: a consulta do mês funciona para a direção — ${descricao}`, async () => {
+      await assertSucceeds(getDocs(query(collection(como("dir", claims), "eventos"),
+        where("data", ">=", new Date(2026, 10, 1)), where("data", "<", new Date(2026, 11, 1)), orderBy("data"))));
+    });
+  }
 
   test('direção (perfil antigo "Diretor") muda a situação, mas não o risco', async () => {
     const db = como("dir");

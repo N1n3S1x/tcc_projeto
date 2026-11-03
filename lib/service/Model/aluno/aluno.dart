@@ -19,6 +19,8 @@ class Aluno extends Usuario {
   int aulasRegistradas;
   int faltasJustificadas;
   String statusMatricula;
+  int totalIntervencoes; // registros em alunos/{id}/intervencoes
+  bool temAcesso; // já tem conta para entrar no app
 
   // Indicadores usados pelo modelo de evasão (TCC)
   double? _frequencia; // % de presença; null = nenhuma aula registrada
@@ -53,6 +55,8 @@ class Aluno extends Usuario {
     this.aulasRegistradas = 0,
     this.faltasJustificadas = 0,
     this.statusMatricula = StatusMatricula.ativo,
+    this.totalIntervencoes = 0,
+    this.temAcesso = false,
     this.classificacaoRisco,
     List<String>? fatoresRisco,
     this.perfilRisco,
@@ -153,24 +157,29 @@ class Aluno extends Usuario {
   // 6. INTEGRAÇÃO FIREBASE (Padrão de Mercado)
   // =========================================================================
 
-  // Dados que o app pode gravar. Os campos de risco não entram: só a API grava.
+  // Dados que o app pode gravar no documento principal, que os professores leem.
+  // Os campos de risco não entram (só a API grava), nem os pessoais (dadosPrivados).
   Map<String, dynamic> toMap() {
     return {
       'matricula': _matricula,
       'nome': _nomeCompleto,
-      'email': email,
-      'telefone': _telefone,
       'notas': _notas,
       'faltas': _faltas,
       'aulasRegistradas': aulasRegistradas,
       'faltasJustificadas': faltasJustificadas,
       'frequencia': _frequencia,
       'notaMediaGeral': notaMediaGeral ?? mediaDasNotasLancadas(_notas),
-      'faixaRenda': faixaRenda,
       'turma': turma,
       'statusMatricula': statusMatricula,
     };
   }
+
+  /// O que vai para alunos/{id}/privado/dados (só a gestão e o aluno leem).
+  Map<String, dynamic> get dadosPrivados => {
+    if (email?.isNotEmpty ?? false) 'email': email,
+    'telefone': ?_telefone,
+    'faixaRenda': ?faixaRenda,
+  };
 
   // Cria um objeto Aluno a partir dos dados que chegam do Firestore,
   // aceitando também os formatos antigos (risco em texto, matrícula em texto...)
@@ -207,6 +216,8 @@ class Aluno extends Usuario {
       faltasJustificadas: inteiro(map['faltasJustificadas']),
       statusMatricula: (map['statusMatricula'] ?? StatusMatricula.ativo)
           .toString(),
+      totalIntervencoes: inteiro(map['totalIntervencoes']),
+      temAcesso: map['temAcesso'] == true,
       riscoEvasao: numero(riscoBruto),
       // Registros antigos guardavam o risco como texto ("Baixo Risco")
       classificacaoRisco:

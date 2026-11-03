@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:sistema_tcc_final/service/perfis.dart';
 import 'package:sistema_tcc_final/telas/usuarioAluno/tela_aluno.dart';
@@ -8,6 +9,22 @@ import 'package:sistema_tcc_final/telas/usuarioProfessor/tela_Professor.dart';
 import 'package:sistema_tcc_final/telas/usuarioScretaria/tela_secretaria.dart';
 // Certifique-se de que os caminhos para seus widgets antigos estão corretos
 import '../widgets/navegador_telas.dart';
+
+/// Mensagem para o usuário a partir do código de erro do Firebase Auth (os
+/// códigos são os mesmos em web, Android e Windows).
+String mensagemErroLogin(String codigo) => switch (codigo) {
+  'invalid-credential' ||
+  'invalid-login-credentials' ||
+  'wrong-password' ||
+  'user-not-found' => 'E-mail ou senha incorretos.',
+  'invalid-email' => 'E-mail inválido.',
+  'user-disabled' => 'Esta conta foi desativada. Procure a secretaria.',
+  'too-many-requests' =>
+    'Muitas tentativas seguidas. Aguarde alguns minutos e tente de novo.',
+  'network-request-failed' =>
+    'Sem conexão com a internet. Verifique a rede e tente de novo.',
+  _ => 'Não foi possível entrar. Tente novamente.',
+};
 
 class TelaLogin extends StatefulWidget {
   const TelaLogin({super.key});
@@ -253,40 +270,46 @@ class _TelaLoginState extends State<TelaLogin> {
                       ),
                     ),
 
-                    const SizedBox(height: 32),
-                    const Divider(color: Color(0xFFE5E7EB)),
-                    const SizedBox(height: 24),
-
                     // --- Usuários de Teste ---
-                    const Align(
-                      alignment: Alignment.centerLeft,
-                      child: Text(
-                        "Preenchimento rápido (Teste):",
-                        style: TextStyle(
-                          color: Color(0xFF6B7280),
-                          fontSize: 14,
+                    // Só em `flutter run`: a versão publicada não traz estas senhas
+                    if (kDebugMode) ...[
+                      const SizedBox(height: 32),
+                      const Divider(color: Color(0xFFE5E7EB)),
+                      const SizedBox(height: 24),
+                      const Align(
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                          "Preenchimento rápido (Teste):",
+                          style: TextStyle(
+                            color: Color(0xFF6B7280),
+                            fontSize: 14,
+                          ),
                         ),
                       ),
-                    ),
-                    const SizedBox(height: 16),
-                    _buildUserCartao("joao@aluno.com", "123456", "Aluno"),
-                    const SizedBox(height: 12),
-                    _buildUserCartao(
-                      "maria@professor.com",
-                      "123456",
-                      "Professor",
-                    ),
-                    _buildUserCartao("carlos@direcao.com", "123456", "Diretor"),
-                    _buildUserCartao(
-                      "ana@coordenacao.com",
-                      "123456",
-                      "Coordenacao",
-                    ),
-                    _buildUserCartao(
-                      "pedro@secretaria.com",
-                      "123456",
-                      "Secretaria",
-                    ),
+                      const SizedBox(height: 16),
+                      _buildUserCartao("joao@aluno.com", "123456", "Aluno"),
+                      const SizedBox(height: 12),
+                      _buildUserCartao(
+                        "maria@professor.com",
+                        "123456",
+                        "Professor",
+                      ),
+                      _buildUserCartao(
+                        "carlos@direcao.com",
+                        "123456",
+                        "Diretor",
+                      ),
+                      _buildUserCartao(
+                        "ana@coordenacao.com",
+                        "123456",
+                        "Coordenacao",
+                      ),
+                      _buildUserCartao(
+                        "pedro@secretaria.com",
+                        "123456",
+                        "Secretaria",
+                      ),
+                    ],
                   ],
                 ),
               ),
@@ -375,6 +398,12 @@ class _TelaLoginState extends State<TelaLogin> {
     );
   }
 
+  void _mostrarErro(BuildContext context, String mensagem) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(mensagem), backgroundColor: Colors.redAccent),
+    );
+  }
+
   void login(BuildContext context, String email, String senha) async {
     setState(() => _isLoading = true);
 
@@ -442,9 +471,10 @@ class _TelaLoginState extends State<TelaLogin> {
       }
     } on FirebaseAuthException catch (e) {
       print("ERRO DO FIREBASE AUTH: ${e.code} - ${e.message}");
-      // ... (sua mensagem de erro)
+      if (context.mounted) _mostrarErro(context, mensagemErroLogin(e.code));
     } catch (error) {
       print("ERRO GERAL INESPERADO: $error");
+      if (context.mounted) _mostrarErro(context, mensagemErroLogin(''));
     } finally {
       if (mounted) setState(() => _isLoading = false);
       print("7. Fim da função login."); // <--- AQUI

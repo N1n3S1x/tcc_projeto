@@ -94,16 +94,12 @@ class TestTexto(unittest.TestCase):
 
 class TestFatores(unittest.TestCase):
     def test_fatores_em_linguagem_simples(self):
-        fatores = " ".join(pp.fatores_de_atencao(60, 4.0, "baixa"))
+        fatores = " ".join(pp.fatores_de_atencao(60, 4.0))
         self.assertIn("mínimo legal de 75%", fatores)
         self.assertIn("recuperação", fatores)
-        self.assertIn("renda familiar", fatores)
-
-    def test_renda_nao_informada_e_avisada(self):
-        self.assertIn("não informada", " ".join(pp.fatores_de_atencao(95, 9, None)))
 
     def test_aluno_sem_alertas(self):
-        self.assertEqual(pp.fatores_de_atencao(95, 9, "alta"), [])
+        self.assertEqual(pp.fatores_de_atencao(95, 9), [])
 
 
 if __name__ == "__main__":

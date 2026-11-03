@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:sistema_tcc_final/api/api_ia.dart';
+import 'package:sistema_tcc_final/service/escola.dart';
 import 'package:sistema_tcc_final/service/risco_evasao.dart';
 import 'package:sistema_tcc_final/service/texto.dart';
 
@@ -19,34 +20,21 @@ class SecretariaServices {
     FaixaRenda? faixaRenda, // opcional: a família pode preferir não informar
   }) async {
     try {
-      // 1. Define disciplinas base padrão com base na turma (ou um array padrão para o TCC)
-      List<String> disciplinasPadrao = [
-        "Matemática",
-        "Português",
-        "Ciências",
-        "História",
-        "Geografia",
-      ];
-
-      // 2. Cria o documento oficial do aluno na coleção 'alunos'
+      // 1. Cria o documento oficial do aluno na coleção 'alunos'
       // (Essencial para o Professor conseguir lançar notas e buscar a turma!)
       // Frequência e média começam vazias: o risco fica "Não calculado" até
       // haver chamadas e notas lançadas (nunca "baixo" por falta de dados).
-      DocumentReference alunoRef = await _db.collection('alunos').add({
+      // Tudo no mesmo lote: não existe aluno sem os dados privados ou sem matrícula.
+      final lote = _db.batch();
+      final alunoRef = _db.collection('alunos').doc();
+      lote.set(alunoRef, {
         'nome': nomeAluno,
         'nomeBusca': normalizarBusca(nomeAluno), // busca por nome no painel
-        'cpf': cpf,
-        'dataNascimento': dataNascimento,
         'turma': turma,
         'matricula': int.parse(
           DateTime.now().millisecondsSinceEpoch.toString().substring(5),
         ), // Gerador simples de número de matrícula
-        'disciplinas': disciplinasPadrao,
-        'responsavel': {
-          'nome': nomeResponsavel,
-          'telefone': telefoneResponsavel,
-        },
-        'faixaRenda': ?faixaRenda?.valor,
+        'disciplinas': disciplinasDaEscola,
         'statusMatricula': StatusMatricula.ativo,
         'aulasRegistradas': 0,
         'faltas': 0,
@@ -57,9 +45,20 @@ class SecretariaServices {
         'criadoEm': FieldValue.serverTimestamp(),
       });
 
+      // 2. Dados pessoais: só a gestão e o próprio aluno leem (professores não)
+      lote.set(alunoRef.collection('privado').doc('dados'), {
+        'cpf': cpf,
+        'dataNascimento': dataNascimento,
+        'responsavel': {
+          'nome': nomeResponsavel,
+          'telefone': telefoneResponsavel,
+        },
+        'faixaRenda': ?faixaRenda?.valor,
+      });
+
       // 3. Regista também o histórico na coleção 'matriculas' da secretaria.
-      // Só o necessário para a listagem (LGPD: CPF e contatos ficam apenas no aluno).
-      await _db.collection('matriculas').add({
+      // Só o necessário para a listagem (LGPD: CPF e contatos não entram aqui).
+      lote.set(_db.collection('matriculas').doc(), {
         'alunoUid': alunoRef.id, // Referência ao ID do aluno criado
         'aluno': nomeAluno,
         'turma': turma,
@@ -67,6 +66,7 @@ class SecretariaServices {
         'data': FieldValue.serverTimestamp(),
         'status': 'Confirmada',
       });
+      await lote.commit();
 
       // A API registra o motivo ("faltam dados") e atualiza o resumo da turma
       unawaited(ApiIA.recalcularRiscoAluno(alunoRef.id));

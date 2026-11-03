@@ -97,7 +97,7 @@ def cv_comite(X, y, folds, escalar: bool) -> dict:
 def avaliar(X, y, escalar: bool) -> list[dict]:
     folds = list(StratifiedKFold(n_splits=5, shuffle=True, random_state=SEMENTE).split(X, y))
     modelos = [
-        ("Chutar 'ninguém evade'", DummyClassifier(strategy="most_frequent")),
+        ("Chutar a classe mais comum", DummyClassifier(strategy="most_frequent")),
         ("Regressão logística", make_pipeline(StandardScaler(), LogisticRegression(max_iter=2000))),
         ("Árvore de decisão (prof. 3)", DecisionTreeClassifier(max_depth=3, random_state=0)),
         ("Random Forest", RandomForestClassifier(n_estimators=300, min_samples_leaf=5, random_state=0)),

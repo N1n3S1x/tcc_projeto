@@ -8,6 +8,7 @@ import 'package:sistema_tcc_final/telas/usuarioProfessor/frequencia_view.dart';
 
 // AJUSTE ESTES IMPORTS CONFORME O SEU PROJETO
 import 'package:sistema_tcc_final/service/Model/professor/professor.dart';
+import 'package:sistema_tcc_final/service/risco_evasao.dart';
 import 'package:sistema_tcc_final/telas/usuarioProfessor/acoes/professorServices.dart';
 // import 'package:sistema_tcc_final/service/professor_service.dart';
 import 'package:sistema_tcc_final/utils/estilos_app.dart';
@@ -523,6 +524,29 @@ class _LancarNotasViewState extends State<LancarNotasView> {
     }
     FocusScope.of(context).unfocus();
 
+    // Confere todas as notas antes de gravar qualquer uma: uma nota fora de
+    // 0 a 10 tiraria o aluno do cálculo de risco
+    final invalidos = [
+      for (final aluno in _alunosCarregados)
+        if (_controladoresNotas[aluno['uid']]!.text.trim().isNotEmpty &&
+            lerNota(_controladoresNotas[aluno['uid']]!.text) == null)
+          '${aluno['nome']}',
+    ];
+    if (invalidos.isNotEmpty) {
+      final nomes = invalidos.length <= 3
+          ? invalidos.join(', ')
+          : '${invalidos.take(3).join(', ')} e mais ${invalidos.length - 3}';
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Nota inválida para $nomes. Use um número de 0 a 10. Nenhuma nota foi salva.',
+          ),
+          backgroundColor: Colors.red,
+        ),
+      );
+      return;
+    }
+
     setState(() => _isLoadingTabela = true);
     int indexBim = getIndexBimestre();
     final banco = BancoDados();
@@ -534,7 +558,7 @@ class _LancarNotasViewState extends State<LancarNotasView> {
       String textoNota = _controladoresNotas[uidAluno]!.text.trim();
       if (textoNota.isEmpty) return null;
 
-      double novaNota = double.tryParse(textoNota.replaceAll(',', '.')) ?? 0.0;
+      double novaNota = lerNota(textoNota)!; // já conferida acima
       List<double> arrayDeNotasAtual = List<double>.from(aluno['notas']);
       if (novaNota == arrayDeNotasAtual[indexBim]) return null;
 

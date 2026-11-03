@@ -7,6 +7,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import time
 from pathlib import Path
 
 from preprocessamento import slug
@@ -19,14 +20,20 @@ COLECAO_ALUNOS = "alunos"
 COLECAO_USUARIOS = "DBSistemaTCC"
 COLECAO_MODELOS = "modelos_ia"
 COLECAO_RESUMO_TURMAS = "estatisticas_turmas"
+COLECAO_PROFESSORES = "professores"
 STATUS_COM_DESFECHO = ["Evadido", "Concluído"]
 OPERACOES_POR_LOTE = 450  # limite do Firestore: 500 por lote
 
 # A API só lê o que usa (CPF, contatos e responsáveis ficam de fora: LGPD).
+# faixaRenda e renda aqui só valem para cadastros ainda não migrados para
+# `privado/dados` (ver migrar_dados_privados.py).
 CAMPOS_LIDOS = [
     "nome", "nomeBusca", "turma", "statusMatricula", "aulasRegistradas", "faltas", "frequencia",
     "notaMediaGeral", "faixaRenda", "renda", *CAMPOS_RESULTADO, "versaoModelo", "desfechoAprendido",
+    "totalIntervencoes",
 ]
+CAMPOS_PRIVADOS_LIDOS = ["faixaRenda", "renda"]
+LEITURAS_POR_LOTE = 300
 
 
 def _agregar(consulta) -> dict:
@@ -47,10 +54,25 @@ class RepositorioFirestore:
     def _alunos(self):
         return self.db.collection(COLECAO_ALUNOS)
 
+    def _privado(self, aluno_id: str):
+        return self._alunos().document(aluno_id).collection("privado").document("dados")
+
+    def _com_privados(self, itens: list[tuple[str, dict]]) -> list[tuple[str, dict]]:
+        """Junta a renda (só a gestão lê `privado/dados`) ao documento do aluno."""
+        privados: dict[str, dict] = {}
+        for inicio in range(0, len(itens), LEITURAS_POR_LOTE):
+            refs = [self._privado(i) for i, _ in itens[inicio : inicio + LEITURAS_POR_LOTE]]
+            for snap in self.db.get_all(refs, field_paths=CAMPOS_PRIVADOS_LIDOS):
+                if snap.exists:
+                    privados[snap.reference.parent.parent.id] = snap.to_dict() or {}
+        return [(i, {**doc, **privados.get(i, {})}) for i, doc in itens]
+
     # ---------------- leitura ----------------
     def obter_aluno(self, aluno_id: str) -> dict | None:
         snap = self._alunos().document(aluno_id).get(field_paths=CAMPOS_LIDOS)
-        return snap.to_dict() if snap.exists else None
+        if not snap.exists:
+            return None
+        return self._com_privados([(aluno_id, snap.to_dict() or {})])[0][1]
 
     def listar_alunos(self, turma: str | None = None, ids: list[str] | None = None) -> list[tuple[str, dict]]:
         if ids:
@@ -60,13 +82,13 @@ class RepositorioFirestore:
             if turma:
                 consulta = consulta.where(filter=self._filtro("turma", "==", turma))
             snaps = consulta.stream()
-        return [(s.id, s.to_dict() or {}) for s in snaps if s.exists]
+        return self._com_privados([(s.id, s.to_dict() or {}) for s in snaps if s.exists])
 
     def listar_desfechos(self) -> list[tuple[str, dict]]:
         consulta = self._alunos().select(CAMPOS_LIDOS).where(
             filter=self._filtro("statusMatricula", "in", STATUS_COM_DESFECHO)
         )
-        return [(s.id, s.to_dict() or {}) for s in consulta.stream()]
+        return self._com_privados([(s.id, s.to_dict() or {}) for s in consulta.stream()])
 
     def obter_perfil_usuario(self, uid: str) -> str | None:
         snap = self.db.collection(COLECAO_USUARIOS).document(uid).get()
@@ -99,6 +121,37 @@ class RepositorioFirestore:
 
     def marcar_desfecho_aprendido(self, aluno_id: str, info: dict) -> None:
         self._alunos().document(aluno_id).update({"desfechoAprendido": {**info, "em": self._carimbo}})
+
+    # ---------------- contas de acesso ----------------
+    def _perfil_de_acesso(self, lote, uid: str, nome: str, email: str, perfil: str) -> None:
+        lote.set(
+            self.db.collection(COLECAO_USUARIOS).document(uid),
+            {"nome": nome, "email": email, "perfil": perfil, "criadoEm": self._carimbo},
+            merge=True,
+        )
+
+    def registrar_conta_aluno(self, aluno_id: str, nome: str, email: str) -> None:
+        lote = self.db.batch()
+        self._perfil_de_acesso(lote, aluno_id, nome, email, "aluno")
+        lote.update(self._alunos().document(aluno_id), {"temAcesso": True})
+        lote.set(self._privado(aluno_id), {"email": email}, merge=True)
+        lote.commit()
+
+    def registrar_conta_professor(self, uid: str, nome: str, email: str, telefone: str, turmas, disciplinas) -> None:
+        lote = self.db.batch()
+        self._perfil_de_acesso(lote, uid, nome, email, "professor")
+        lote.set(
+            self.db.collection(COLECAO_PROFESSORES).document(uid),
+            {
+                "nome": nome,
+                "email": email,
+                "telefone": telefone,
+                "matricula": int(time.time() * 1000) % 100_000_000,
+                "turmas": list(turmas),
+                "disciplinas": list(disciplinas),
+            },
+        )
+        lote.commit()
 
     # ---------------- resumo por turma (painel da diretoria) ----------------
     def atualizar_resumo_turmas(self, turmas) -> None:

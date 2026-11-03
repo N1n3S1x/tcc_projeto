@@ -73,6 +73,68 @@ class FonteMemoria implements FonteAlunos {
     situacoes.add('$id:$status');
     alunos.firstWhere((a) => a.id == id).statusMatricula = status;
   }
+
+  // ---- ficha do aluno ----
+  final Map<String, DadosPrivados> privados = {};
+  final Map<String, List<RegistroHistorico>> historicos = {};
+  final Map<String, List<RegistroOcorrencia>> ocorrencias = {};
+  final Map<String, List<Intervencao>> intervencoes = {};
+
+  @override
+  Future<DadosPrivados?> buscarDadosPrivados(String id) async => privados[id];
+
+  @override
+  Future<List<RegistroHistorico>> listarHistoricoRisco(String id) async =>
+      historicos[id] ?? [];
+
+  @override
+  Future<List<RegistroOcorrencia>> listarOcorrencias(String id) async =>
+      ocorrencias[id] ?? [];
+
+  @override
+  Future<List<Intervencao>> listarIntervencoes(String id) async =>
+      intervencoes[id] ?? [];
+
+  @override
+  Future<void> registrarIntervencao(
+    String alunoId, {
+    required String tipo,
+    required String descricao,
+    String? riscoNaEpoca,
+  }) async {
+    (intervencoes[alunoId] ??= []).insert(
+      0,
+      Intervencao(
+        id: 'i${intervencoes[alunoId]!.length}',
+        tipo: tipo,
+        descricao: descricao,
+        responsavelNome: 'Pedro',
+        data: DateTime(2026, 11, 3),
+        riscoNaEpoca: riscoNaEpoca,
+      ),
+    );
+    alunos.firstWhere((a) => a.id == alunoId).totalIntervencoes++;
+  }
+
+  @override
+  Future<void> concluirIntervencao(
+    String alunoId,
+    String intervencaoId,
+    String resultado,
+  ) async {
+    final lista = intervencoes[alunoId]!;
+    final i = lista.indexWhere((x) => x.id == intervencaoId);
+    lista[i] = Intervencao(
+      id: lista[i].id,
+      tipo: lista[i].tipo,
+      descricao: lista[i].descricao,
+      responsavelNome: lista[i].responsavelNome,
+      data: lista[i].data,
+      status: Intervencao.concluida,
+      resultado: resultado,
+      concluidaEm: DateTime(2026, 11, 4),
+    );
+  }
 }
 
 List<Aluno> gerarAlunos(int n) {
@@ -142,7 +204,7 @@ void main() {
     await abrirPainel(tester, fonte, tamanho: const Size(390, 844));
 
     expect(find.text('Risco (IA)'), findsNothing);
-    expect(find.text('Motivo'), findsWidgets);
+    expect(find.text('Ficha'), findsWidgets);
     expect(tester.takeException(), isNull); // nada estoura a largura da tela
   });
 

@@ -10,6 +10,7 @@ import 'package:sistema_tcc_final/service/Model/diretoria/diretoria.dart';
 
 import 'package:sistema_tcc_final/service/risco_evasao.dart';
 import 'package:sistema_tcc_final/telas/tela_login.dart';
+import 'package:sistema_tcc_final/telas/usuarioDiretoria/calendario_view.dart';
 import 'package:sistema_tcc_final/telas/usuarioDiretoria/painel_risco_alunos.dart';
 import 'package:sistema_tcc_final/utils/estilos_app.dart';
 import 'package:sistema_tcc_final/widgets/buttons/bortaoSair.dart';
@@ -440,7 +441,7 @@ class _TelaDiretoriaState extends State<TelaDiretoria> {
     } else if (secao == 'professores') {
       return _buildProfessoresView();
     } else if (secao == 'calendario') {
-      return _buildCalendarioView();
+      return CalendarioView(fonte: widget.bancoDados);
     } else {
       return _buildFallbackView(secao);
     }
@@ -1350,191 +1351,6 @@ class _TelaDiretoriaState extends State<TelaDiretoria> {
           ),
         );
       },
-    );
-  }
-
-  // ================= 4. CALENDÁRIO =================
-  Widget _buildCalendarioView() {
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(32),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Text(
-            "Calendário Escolar",
-            style: TextStyle(
-              fontSize: 26,
-              fontWeight: FontWeight.bold,
-              color: EstilosApp.textDark,
-            ),
-          ),
-          const SizedBox(height: 4),
-          const Text(
-            "Gerencie eventos e datas importantes",
-            style: TextStyle(color: EstilosApp.textDark),
-          ),
-          const SizedBox(height: 24),
-          Wrap(
-            spacing: 24,
-            runSpacing: 24,
-            children: [
-              SizedBox(
-                width: 500,
-                child: Container(
-                  padding: const EdgeInsets.all(24),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: EstilosApp.border),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text(
-                        "Novembro 2025",
-                        style: TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.bold,
-                          color: EstilosApp.textDark,
-                        ),
-                      ),
-                      const SizedBox(height: 16),
-                      GridView.builder(
-                        shrinkWrap: true,
-                        physics: const NeverScrollableScrollPhysics(),
-                        gridDelegate:
-                            const SliverGridDelegateWithFixedCrossAxisCount(
-                              crossAxisCount: 7,
-                              mainAxisSpacing: 8,
-                              crossAxisSpacing: 8,
-                            ),
-                        itemCount: 30,
-                        itemBuilder: (context, index) {
-                          int day = index + 1;
-                          bool isSelected = day == 26;
-                          return Container(
-                            alignment: Alignment.center,
-                            decoration: BoxDecoration(
-                              color: isSelected
-                                  ? const Color(0xFF6366F1)
-                                  : Colors.grey.shade50,
-                              borderRadius: BorderRadius.circular(8),
-                              border: Border.all(
-                                color: isSelected
-                                    ? const Color(0xFF6366F1)
-                                    : EstilosApp.border,
-                              ),
-                            ),
-                            child: Text(
-                              "$day",
-                              style: TextStyle(
-                                color: isSelected
-                                    ? Colors.white
-                                    : EstilosApp.textDark,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                          );
-                        },
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              SizedBox(
-                width: 350,
-                child: Container(
-                  padding: const EdgeInsets.all(24),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: EstilosApp.border),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text(
-                        "Próximos Eventos",
-                        style: TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.bold,
-                          color: EstilosApp.textDark,
-                        ),
-                      ),
-                      const SizedBox(height: 16),
-                      _buildEventCard(
-                        "28/11/2025",
-                        "Reunião de Pais",
-                        "19:00 - Auditório",
-                        Colors.blue,
-                      ),
-                      const SizedBox(height: 12),
-                      _buildEventCard(
-                        "01/12/2025",
-                        "Conselho de Classe",
-                        "14:00 - Sala de Reuniões",
-                        Colors.green,
-                      ),
-                      const SizedBox(height: 12),
-                      _buildEventCard(
-                        "15/12/2025",
-                        "Encerramento do Ano",
-                        "Todo o dia",
-                        Colors.purple,
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildEventCard(
-    String date,
-    String title,
-    String subtitle,
-    Color color,
-  ) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: color.withAlpha(15),
-        border: Border.all(color: color.withAlpha(50)),
-        borderRadius: BorderRadius.circular(8),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(Icons.calendar_today, size: 16, color: color),
-              const SizedBox(width: 8),
-              Text(
-                date,
-                style: TextStyle(color: color, fontWeight: FontWeight.bold),
-              ),
-            ],
-          ),
-          const SizedBox(height: 6),
-          Text(
-            title,
-            style: TextStyle(
-              fontSize: 15,
-              fontWeight: FontWeight.bold,
-              color: color,
-            ),
-          ),
-          const SizedBox(height: 2),
-          Text(
-            subtitle,
-            style: TextStyle(fontSize: 13, color: color.withAlpha(200)),
-          ),
-        ],
-      ),
     );
   }
 

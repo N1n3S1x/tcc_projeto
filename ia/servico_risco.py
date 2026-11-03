@@ -20,7 +20,6 @@ from fuzzy_artmap import ComiteFuzzyARTMAP
 NAO_CALCULADO = "Não calculado"
 # Score = fração das redes do comitê que preveem evasão.
 LIMITES_NIVEL = ((1 / 3, "Baixo"), (2 / 3, "Médio"))  # a partir de 2/3: "Alto"
-NOME_FAIXA = {"baixa": "baixa", "media": "média", "alta": "alta"}
 
 
 def classificar(score: float) -> str:
@@ -110,21 +109,16 @@ def preparar_gravacao(doc: dict, resultado: "ResultadoRisco", solicitado_por: st
 
 
 def descrever_perfil(explicacao: dict) -> str | None:
-    """Traduz o hiper-retângulo da categoria vencedora para linguagem simples."""
+    """Traduz o hiper-retângulo da categoria vencedora para linguagem simples. A
+    faixa de renda da categoria fica de fora: o texto é lido por professores e
+    revelaria a renda da família."""
     if not explicacao or explicacao.get("inferior") is None:
         return None
     inf, sup = explicacao["inferior"], explicacao["superior"]
-    faixas = [nome for nome, v in pp.FAIXAS_RENDA.items() if inf[2] - 1e-9 <= v <= sup[2] + 1e-9]
-    if not faixas:
-        renda = "qualquer"
-    elif len(faixas) == 1:
-        renda = NOME_FAIXA[faixas[0]]
-    else:
-        renda = f"{NOME_FAIXA[faixas[0]]} a {NOME_FAIXA[faixas[-1]]}"
     desfecho = "evadiram" if explicacao["rotulo"] == 1 else "não evadiram"
     texto = (
-        f"Frequência entre {inf[0] * 100:.0f}% e {sup[0] * 100:.0f}%, média entre "
-        f"{inf[1] * 10:.1f} e {sup[1] * 10:.1f} e renda {renda}: perfil aprendido com "
+        f"Frequência entre {inf[0] * 100:.0f}% e {sup[0] * 100:.0f}% e média entre "
+        f"{inf[1] * 10:.1f} e {sup[1] * 10:.1f}: perfil aprendido com "
         f"{explicacao['alunos']} aluno(s) da base que {desfecho}."
     )
     if not explicacao.get("dentro_da_vigilancia"):
@@ -193,7 +187,7 @@ class ServicoRisco:
         return ResultadoRisco(
             risco=round(score, 4),
             classificacao=classificar(score),
-            fatores=pp.fatores_de_atencao(frequencia, nota_media, faixa),
+            fatores=pp.fatores_de_atencao(frequencia, nota_media),
             perfil=descrever_perfil(explicacao),
             entrada={"frequencia": frequencia, "notaMedia": nota_media, "faixaRenda": faixa},
             versao_modelo=versao,
@@ -222,6 +216,10 @@ class ServicoRisco:
         rotulo = pp.rotulo_do_status(doc.get("statusMatricula"))
         if rotulo is None:
             return None, "Desfecho desconhecido (aluno ativo ou transferido): não entra no treino."
+        if rotulo == 0 and doc.get("totalIntervencoes"):
+            # Quem ficou pode ter ficado por causa da ação da escola: ensinar que o
+            # perfil "não evade" faria o modelo deixar de apontar quem precisa de ajuda.
+            return None, "Concluiu com intervenção registrada: pode ter ficado por causa dela, não entra no treino."
         try:
             ind = pp.extrair_indicadores(doc)
         except pp.DadosInvalidos as erro:

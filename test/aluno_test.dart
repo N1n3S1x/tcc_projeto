@@ -76,4 +76,37 @@ void main() {
     expect(mapa.containsKey('riscoEvasao'), isFalse);
     expect(mapa.containsKey('classificacaoRisco'), isFalse);
   });
+
+  test('dados pessoais não vão para o documento que os professores leem', () {
+    final aluno = Aluno(
+      idAuth: 'x',
+      matricula: 1,
+      nomeCompleto: 'Teste',
+      email: 'teste@escola.com',
+      telefone: '9999',
+      faixaRenda: 'baixa',
+      turma: '9º Ano A',
+    );
+    final principal = aluno.toMap();
+    for (final campo in ['email', 'telefone', 'faixaRenda', 'cpf', 'renda']) {
+      expect(principal.containsKey(campo), isFalse, reason: campo);
+    }
+    expect(aluno.dadosPrivados, {
+      'email': 'teste@escola.com',
+      'telefone': '9999',
+      'faixaRenda': 'baixa',
+    });
+  });
+
+  test('lê intervenções e acesso do documento', () {
+    final aluno = Aluno.fromMap({
+      'nome': 'Ana',
+      'totalIntervencoes': 2,
+      'temAcesso': true,
+    }, 'a1');
+    expect(aluno.totalIntervencoes, 2);
+    expect(aluno.temAcesso, isTrue);
+    expect(Aluno.fromMap({'nome': 'Bia'}, 'b').totalIntervencoes, 0);
+    expect(Aluno.fromMap({'nome': 'Bia'}, 'b').temAcesso, isFalse);
+  });
 }

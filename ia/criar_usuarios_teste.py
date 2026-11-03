@@ -22,6 +22,7 @@ import random
 import sys
 
 import gerar_dados_ficticios
+from migrar_dados_privados import separar_dados_privados
 from preprocessamento import normalizar_busca, normalizar_perfil
 from repositorio import conectar_firestore
 from servico_risco import ServicoRisco
@@ -78,7 +79,10 @@ def gravar_aluno(db, aluno_id: str, doc: dict, notas: dict, servico: ServicoRisc
     from firebase_admin import firestore
 
     ref = db.collection("alunos").document(aluno_id)
-    ref.set({**doc, "nomeBusca": normalizar_busca(doc["nome"]), "criadoEm": firestore.SERVER_TIMESTAMP}, merge=True)
+    publicos, privados = separar_dados_privados(doc)
+    ref.set({**publicos, "nomeBusca": normalizar_busca(doc["nome"]), "criadoEm": firestore.SERVER_TIMESTAMP}, merge=True)
+    if privados:
+        ref.collection("privado").document("dados").set(privados, merge=True)
     for disciplina, lista in notas.items():
         ref.collection("disciplinas").document(disciplina).set({"nome": disciplina, "notas": lista})
     resultado = servico.avaliar_documento(doc)  # mesmo cálculo da API
@@ -147,7 +151,7 @@ def main() -> None:
         )
         if conta["perfil"] == "aluno":
             doc, notas = documento_aluno(conta["nome"], conta["matricula"], TURMAS[0], 0.92, 8.0, "media", rng)
-            gravar_aluno(db, uid, {**doc, "email": conta["email"]}, notas, servico)
+            gravar_aluno(db, uid, {**doc, "email": conta["email"], "temAcesso": True}, notas, servico)
         elif conta["perfil"] == "professor":
             db.collection("professores").document(uid).set(
                 {**base, "telefone": "(00) 0000-0000", "disciplinas": DISCIPLINAS[:2], "turmas": TURMAS}, merge=True

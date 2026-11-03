@@ -11,28 +11,85 @@ if str(PASTA_IA) not in sys.path:
 
 ARQUIVO_MODELO = PASTA_IA / "modelo" / "modelo_fuzzy_artmap.json"
 
+from contas import EmailEmUso  # noqa: E402
 from preprocessamento import slug  # noqa: E402
 
 
+class ContasMemoria:
+    """Mesma interface de contas.ContasFirebase."""
+
+    def __init__(self, contas=None):
+        self.contas = dict(contas or {})  # uid -> e-mail
+        self.perfis = {}
+        self.proximo = 0
+
+    def obter_email(self, uid):
+        return self.contas.get(uid)
+
+    def criar(self, email, nome, uid=None):
+        if email in self.contas.values():
+            raise EmailEmUso(email)
+        self.proximo += 1
+        uid = uid or f"novo-{self.proximo}"
+        self.contas[uid] = email
+        return uid
+
+    def remover(self, uid):
+        del self.contas[uid]
+
+    def definir_perfil(self, uid, perfil):
+        self.perfis[uid] = perfil
+
+    def link_de_senha(self, email):
+        return f"https://exemplo.test/redefinir?email={email}"
+
+
 class RepositorioMemoria:
-    def __init__(self, alunos=None, usuarios=None):
+    def __init__(self, alunos=None, usuarios=None, privados=None):
         self.alunos = {k: dict(v) for k, v in (alunos or {}).items()}
+        self.privados = {k: dict(v) for k, v in (privados or {}).items()}
         self.usuarios = dict(usuarios or {})
+        self.professores: dict[str, dict] = {}
+        self.falhar_registro = False
         self.historico: dict[str, list] = {}
         self.modelos: dict[str, dict] = {}
         self.resumos: dict[str, dict] = {}
         self.gravacoes = 0  # operações de escrita (para testar que nada é regravado à toa)
 
+    def _com_privados(self, aluno_id, doc):
+        privados = self.privados.get(aluno_id, {})
+        return {**doc, **{c: privados[c] for c in ("faixaRenda", "renda") if c in privados}}
+
     def obter_aluno(self, aluno_id):
         doc = self.alunos.get(aluno_id)
-        return dict(doc) if doc is not None else None
+        return self._com_privados(aluno_id, doc) if doc is not None else None
 
     def listar_alunos(self, turma=None, ids=None):
         itens = [(i, self.alunos[i]) for i in ids if i in self.alunos] if ids else list(self.alunos.items())
-        return [(i, dict(d)) for i, d in itens if not turma or d.get("turma") == turma]
+        return [(i, self._com_privados(i, d)) for i, d in itens if not turma or d.get("turma") == turma]
 
     def listar_desfechos(self):
-        return [(i, dict(d)) for i, d in self.alunos.items() if d.get("statusMatricula") in ("Evadido", "Concluído")]
+        return [
+            (i, self._com_privados(i, d))
+            for i, d in self.alunos.items()
+            if d.get("statusMatricula") in ("Evadido", "Concluído")
+        ]
+
+    def registrar_conta_aluno(self, aluno_id, nome, email):
+        if self.falhar_registro:
+            raise RuntimeError("Firestore indisponível")
+        self.usuarios[aluno_id] = "aluno"
+        self.alunos[aluno_id]["temAcesso"] = True
+        self.privados.setdefault(aluno_id, {})["email"] = email
+
+    def registrar_conta_professor(self, uid, nome, email, telefone, turmas, disciplinas):
+        if self.falhar_registro:
+            raise RuntimeError("Firestore indisponível")
+        self.usuarios[uid] = "professor"
+        self.professores[uid] = {
+            "nome": nome, "email": email, "telefone": telefone,
+            "turmas": list(turmas), "disciplinas": list(disciplinas),
+        }
 
     def gravar_resultados(self, itens):
         alterados = 0

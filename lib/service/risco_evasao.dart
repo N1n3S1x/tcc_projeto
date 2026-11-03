@@ -70,11 +70,47 @@ class StatusMatricula {
   };
 }
 
+const double mediaAprovacao = 7.0;
+const double mediaRecuperacao = 5.0;
+const int bimestresDoAno = 4;
+
+/// Situação de uma disciplina no boletim. Bimestre sem nota não conta como zero:
+/// enquanto faltar nota a disciplina está em curso, e aprovação, recuperação e
+/// reprovação só valem com os quatro bimestres lançados.
+enum SituacaoDisciplina {
+  semNotas('Sem notas'),
+  cursando('Cursando'),
+  aprovado('Aprovado'),
+  recuperacao('Recuperação'),
+  reprovado('Reprovado');
+
+  const SituacaoDisciplina(this.rotulo);
+
+  final String rotulo;
+
+  static SituacaoDisciplina de(List<double> notas) {
+    final media = mediaDasNotasLancadas(notas);
+    if (media == null) return semNotas;
+    if (notas.where((n) => n > 0).length < bimestresDoAno) return cursando;
+    if (media >= mediaAprovacao) return aprovado;
+    if (media >= mediaRecuperacao) return recuperacao;
+    return reprovado;
+  }
+}
+
 /// Média geral considerando só as notas lançadas (0,0 = bimestre ainda sem nota).
 double? mediaDasNotasLancadas(Iterable<double> notas) {
   final lancadas = notas.where((n) => n > 0).toList();
   if (lancadas.isEmpty) return null;
   return lancadas.reduce((a, b) => a + b) / lancadas.length;
+}
+
+/// Nota digitada pelo professor (aceita vírgula). Null se não for um número
+/// de 0 a 10: nota inválida nunca é gravada.
+double? lerNota(String texto) {
+  final nota = double.tryParse(texto.trim().replaceAll(',', '.'));
+  if (nota == null || nota.isNaN || nota < 0 || nota > 10) return null;
+  return nota;
 }
 
 /// Frequência (%) a partir dos contadores de chamada.
@@ -90,6 +126,19 @@ String formatarPercentual(double? valor) =>
 String formatarNota(double? valor) =>
     valor == null ? '—' : valor.toStringAsFixed(1).replaceAll('.', ',');
 
+/// Tamanho do comitê de redes da API (N_REDES em ia/treinar_modelo.py).
+const int redesDoComite = 7;
+
+/// O score é a fração de redes que preveem evasão, não uma probabilidade, por
+/// isso aparece como votos. Sem a faixa de renda ele é uma média entre as faixas
+/// e o número de redes fica aproximado.
+String descreverVotos(double risco) {
+  final votos = risco * redesDoComite;
+  final inteiro = votos.round();
+  final exato = (votos - inteiro).abs() < 0.001;
+  return '${exato ? '' : '≈ '}$inteiro de $redesDoComite redes';
+}
+
 /// Etiqueta de risco: ícone + rótulo (a cor nunca carrega o significado sozinha).
 class EtiquetaRisco extends StatelessWidget {
   final NivelRisco nivel;
@@ -99,7 +148,7 @@ class EtiquetaRisco extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final percentual = risco == null ? '' : ' · ${(risco! * 100).round()}%';
+    final votos = risco == null ? '' : ' · ${descreverVotos(risco!)}';
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(
@@ -111,12 +160,14 @@ class EtiquetaRisco extends StatelessWidget {
         children: [
           Icon(nivel.icone, size: 16, color: nivel.cor),
           const SizedBox(width: 6),
-          Text(
-            '${nivel.rotulo}$percentual',
-            style: const TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
-              color: Color(0xFF0B0B0B),
+          Flexible(
+            child: Text(
+              '${nivel.rotulo}$votos',
+              style: const TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: Color(0xFF0B0B0B),
+              ),
             ),
           ),
         ],

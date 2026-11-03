@@ -5,6 +5,7 @@ import 'package:sistema_tcc_final/api/api_ia.dart';
 import 'package:sistema_tcc_final/service/Model/aluno/aluno.dart';
 import 'package:sistema_tcc_final/service/consultas_alunos.dart';
 import 'package:sistema_tcc_final/service/risco_evasao.dart';
+import 'package:sistema_tcc_final/telas/usuarioDiretoria/ficha_aluno.dart';
 import 'package:sistema_tcc_final/utils/estilos_app.dart';
 
 // ============================================================================
@@ -399,98 +400,14 @@ class _PainelRiscoAlunosState extends State<PainelRiscoAlunos> {
     if (mounted) setState(() => _processando = false);
   }
 
-  Future<void> _mostrarDetalhes(Aluno aluno) async {
-    String data(DateTime? d) => d == null
-        ? '—'
-        : '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}/${d.year} '
-              '${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
-    final recalcular = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text(aluno.getNomeCompleto),
-        content: SizedBox(
-          width: 480,
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                EtiquetaRisco(
-                  nivel: aluno.nivelRisco,
-                  risco: aluno.getRiscoEvasao,
-                ),
-                const SizedBox(height: 16),
-                Text(
-                  "Frequência ${formatarPercentual(aluno.getFrequencia)} "
-                  "(${aluno.aulasRegistradas} aulas, ${aluno.getFaltas} faltas) · "
-                  "Média ${formatarNota(aluno.mediaGeral)} · "
-                  "Renda: ${FaixaRenda.de(aluno.faixaRenda)?.descricao ?? 'não informada'}",
-                ),
-                const SizedBox(height: 16),
-                if (aluno.motivoRisco != null) ...[
-                  Text(aluno.motivoRisco!),
-                  const SizedBox(height: 16),
-                ],
-                if (aluno.fatoresRisco.isNotEmpty) ...[
-                  const Text(
-                    "Fatores de atenção",
-                    style: TextStyle(fontWeight: FontWeight.bold),
-                  ),
-                  const SizedBox(height: 6),
-                  ...aluno.fatoresRisco.map(
-                    (f) => Padding(
-                      padding: const EdgeInsets.only(bottom: 4),
-                      child: Text("• $f"),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                ],
-                if (aluno.perfilRisco != null) ...[
-                  const Text(
-                    "Perfil aprendido pela IA",
-                    style: TextStyle(fontWeight: FontWeight.bold),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(aluno.perfilRisco!),
-                  const SizedBox(height: 12),
-                ],
-                Text(
-                  "Atualizado em ${data(aluno.riscoAtualizadoEm)} · modelo ${aluno.versaoModelo ?? '—'}",
-                  style: const TextStyle(fontSize: 12, color: Colors.black54),
-                ),
-                const SizedBox(height: 8),
-                const Text(
-                  "O risco é um apoio à decisão: confirme com a equipe pedagógica antes de agir.",
-                  style: TextStyle(fontSize: 12, color: Colors.black54),
-                ),
-              ],
-            ),
-          ),
-        ),
-        actions: [
-          if (widget.usarApi)
-            TextButton(
-              onPressed: () => Navigator.pop(context, true),
-              child: const Text("Recalcular agora"),
-            ),
-          ElevatedButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text("Fechar"),
-          ),
-        ],
-      ),
+  Future<void> _abrirFicha(Aluno aluno) async {
+    final mudou = await abrirFichaAluno(
+      context,
+      aluno: aluno,
+      fonte: widget.fonte,
+      usarApi: widget.usarApi,
     );
-    if (recalcular != true || aluno.id == null) return;
-    setState(() => _processando = true);
-    final resultado = await ApiIA.recalcularRiscoAluno(aluno.id!);
-    _avisar(
-      resultado == null
-          ? 'Não foi possível recalcular: ${ApiIA.ultimoErro}'
-          : 'Risco atual: ${resultado.classificacao}.',
-      erro: resultado == null,
-    );
-    await _atualizarAluno(aluno.id!);
-    if (mounted) setState(() => _processando = false);
+    if (mudou && aluno.id != null) await _atualizarAluno(aluno.id!);
   }
 
   // ---------------- interface ----------------
@@ -778,13 +695,13 @@ class _PainelRiscoAlunosState extends State<PainelRiscoAlunos> {
                 ? _LinhaAluno(
                     aluno: aluno,
                     ocupado: _processando,
-                    aoVerDetalhes: () => _mostrarDetalhes(aluno),
+                    aoVerDetalhes: () => _abrirFicha(aluno),
                     aoAlterarSituacao: () => _alterarSituacao(aluno),
                   )
                 : _CartaoAluno(
                     aluno: aluno,
                     ocupado: _processando,
-                    aoVerDetalhes: () => _mostrarDetalhes(aluno),
+                    aoVerDetalhes: () => _abrirFicha(aluno),
                     aoAlterarSituacao: () => _alterarSituacao(aluno),
                   );
           },
@@ -841,6 +758,13 @@ const _estiloTitulo = TextStyle(
   fontWeight: FontWeight.bold,
   color: EstilosApp.textDark,
 );
+
+/// Mostra na lista quem já recebeu alguma ação da escola.
+String _textoIntervencoes(Aluno aluno) => switch (aluno.totalIntervencoes) {
+  0 => '',
+  1 => ' · 1 intervenção',
+  final n => ' · $n intervenções',
+};
 
 class _CabecalhoTabela extends StatelessWidget {
   const _CabecalhoTabela();
@@ -915,7 +839,8 @@ class _LinhaAluno extends StatelessWidget {
                       style: const TextStyle(fontWeight: FontWeight.w500),
                     ),
                     Text(
-                      "Matrícula ${aluno.getMatricula}",
+                      "Matrícula ${aluno.getMatricula}${_textoIntervencoes(aluno)}",
+                      overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
                         fontSize: 12,
                         color: Colors.black54,
@@ -959,7 +884,7 @@ class _LinhaAluno extends StatelessWidget {
                 child: Row(
                   children: [
                     IconButton(
-                      tooltip: "Ver motivo do risco",
+                      tooltip: "Abrir ficha do aluno",
                       icon: const Icon(Icons.info_outline),
                       onPressed: ocupado ? null : aoVerDetalhes,
                     ),
@@ -1011,34 +936,18 @@ class _CartaoAluno extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          aluno.getNomeCompleto,
-                          style: const TextStyle(fontWeight: FontWeight.w600),
-                        ),
-                        Text(
-                          "Matrícula ${aluno.getMatricula} · ${aluno.turma}",
-                          style: const TextStyle(
-                            fontSize: 12,
-                            color: Colors.black54,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.only(right: 8),
-                    child: EtiquetaRisco(
-                      nivel: aluno.nivelRisco,
-                      risco: aluno.getRiscoEvasao,
-                    ),
-                  ),
-                ],
+              Text(
+                aluno.getNomeCompleto,
+                style: const TextStyle(fontWeight: FontWeight.w600),
+              ),
+              Text(
+                "Matrícula ${aluno.getMatricula} · ${aluno.turma}${_textoIntervencoes(aluno)}",
+                style: const TextStyle(fontSize: 12, color: Colors.black54),
+              ),
+              const SizedBox(height: 8),
+              EtiquetaRisco(
+                nivel: aluno.nivelRisco,
+                risco: aluno.getRiscoEvasao,
               ),
               const SizedBox(height: 8),
               Wrap(
@@ -1063,7 +972,7 @@ class _CartaoAluno extends StatelessWidget {
                     TextButton.icon(
                       onPressed: ocupado ? null : aoVerDetalhes,
                       icon: const Icon(Icons.info_outline, size: 18),
-                      label: const Text("Motivo"),
+                      label: const Text("Ficha"),
                     ),
                     TextButton.icon(
                       onPressed: ocupado ? null : aoAlterarSituacao,

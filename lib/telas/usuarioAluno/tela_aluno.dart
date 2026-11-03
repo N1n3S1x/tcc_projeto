@@ -1,5 +1,6 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:sistema_tcc_final/service/risco_evasao.dart';
 import 'package:sistema_tcc_final/widgets/buttons/bortaoSair.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 // import 'package:firebase_auth/firebase_auth.dart'; // Quando for usar login real
@@ -70,21 +71,28 @@ class _TelaAlunoNotasState extends State<TelaAlunoNotas> {
                 .map((n) => (n as num).toDouble())
                 .toList();
 
-            // Calcula a média da disciplina
-            double media = notas.reduce((a, b) => a + b) / notas.length;
-            String status = media >= 7.0 ? 'Aprovado' : 'Recuperação';
-
-            return SubjectGrade(nome, notas, media, status);
+            // Só as notas lançadas contam: bimestre sem nota não é zero
+            return SubjectGrade(
+              nome,
+              notas,
+              mediaDasNotasLancadas(notas),
+              SituacaoDisciplina.de(notas),
+            );
           }).toList();
 
           // 3. Calculando os indicadores gerais para os Cards dinamicamente
-          double somaMedias = 0;
-          int emRecuperacao = 0;
-          for (var s in subjects) {
-            somaMedias += s.media;
-            if (s.status == 'Recuperação') emRecuperacao++;
-          }
-          double mediaGeral = somaMedias / subjects.length;
+          final mediaGeral = mediaDasNotasLancadas(
+            subjects.map((s) => s.media).whereType<double>(),
+          );
+          final abaixoDaMedia = subjects
+              .where(
+                (s) =>
+                    s.status == SituacaoDisciplina.recuperacao ||
+                    s.status == SituacaoDisciplina.reprovado ||
+                    (s.status == SituacaoDisciplina.cursando &&
+                        s.media! < mediaAprovacao),
+              )
+              .length;
 
           // 4. Retornando a Interface (agora com dados reais)
           return Row(
@@ -108,7 +116,7 @@ class _TelaAlunoNotasState extends State<TelaAlunoNotas> {
                             isMobile: true,
                             mediaGeral: mediaGeral,
                             totalDisciplinas: subjects.length,
-                            recuperacoes: emRecuperacao,
+                            abaixoDaMedia: abaixoDaMedia,
                           ),
                         )
                       else
@@ -118,7 +126,7 @@ class _TelaAlunoNotasState extends State<TelaAlunoNotas> {
                             isMobile: false,
                             mediaGeral: mediaGeral,
                             totalDisciplinas: subjects.length,
-                            recuperacoes: emRecuperacao,
+                            abaixoDaMedia: abaixoDaMedia,
                           ),
                         ),
 
@@ -187,29 +195,46 @@ class _TelaAlunoNotasState extends State<TelaAlunoNotas> {
   List<Widget> _construirCardsDeResumo(
     BuildContext context, {
     required bool isMobile,
-    required double mediaGeral,
+    required double? mediaGeral,
     required int totalDisciplinas,
-    required int recuperacoes,
+    required int abaixoDaMedia,
   }) {
     // Define a cor e ícone da situação geral
-    Color corSituacao = recuperacoes > 0
+    Color corSituacao = abaixoDaMedia > 0
         ? EstilosApp.primaryYellow
+        : mediaGeral == null
+        ? Colors.grey
         : EstilosApp.primaryGreen;
-    String txtSituacao = recuperacoes > 0 ? 'Atenção' : 'Excelente';
-    String descSituacao = recuperacoes > 0
-        ? '$recuperacoes em recuperação'
+    String txtSituacao = abaixoDaMedia > 0
+        ? 'Atenção'
+        : mediaGeral == null
+        ? 'Aguardando'
+        : 'Excelente';
+    String descSituacao = abaixoDaMedia > 0
+        ? '$abaixoDaMedia abaixo da média'
+        : mediaGeral == null
+        ? 'Nenhuma nota lançada'
         : 'Tudo em dia';
+    final bomDesempenho = mediaGeral != null && mediaGeral >= mediaAprovacao;
 
     Widget card1 = OverviewCard(
       title: 'Média Geral',
-      value: mediaGeral.toStringAsFixed(1), // Mostra "8.2"
+      value: mediaGeral?.toStringAsFixed(1) ?? '—', // Mostra "8.2"
       icon: Icons.book,
       iconColor: EstilosApp.primaryPurple,
-      indicator: mediaGeral >= 7 ? 'Bom desempenho' : 'Precisa melhorar',
-      indicatorColor: mediaGeral >= 7
+      indicator: mediaGeral == null
+          ? 'Sem notas lançadas'
+          : bomDesempenho
+          ? 'Bom desempenho'
+          : 'Precisa melhorar',
+      indicatorColor: mediaGeral == null
+          ? Colors.grey
+          : bomDesempenho
           ? EstilosApp.primaryGreen
           : EstilosApp.primaryRed,
-      indicatorIcon: mediaGeral >= 7
+      indicatorIcon: mediaGeral == null
+          ? null
+          : bomDesempenho
           ? Icons.arrow_upward
           : Icons.arrow_downward,
       onTap: () {},
@@ -580,17 +605,15 @@ class GradeTableWidget extends StatelessWidget {
                         },
                         cells: [
                           DataCell(Text(subject.name)),
-                          DataCell(Text(subject.grades[0].toStringAsFixed(1))),
-                          DataCell(Text(subject.grades[1].toStringAsFixed(1))),
-                          DataCell(Text(subject.grades[2].toStringAsFixed(1))),
-                          DataCell(Text(subject.grades[3].toStringAsFixed(1))),
-                          DataCell(Text(subject.media.toStringAsFixed(2))),
+                          for (var i = 0; i < bimestresDoAno; i++)
+                            DataCell(Text(subject.notaDoBimestre(i))),
+                          DataCell(
+                            Text(subject.media?.toStringAsFixed(2) ?? '—'),
+                          ),
                           DataCell(
                             Container(
                               decoration: BoxDecoration(
-                                color: subject.status == 'Aprovado'
-                                    ? EstilosApp.primaryGreen.withAlpha(25)
-                                    : EstilosApp.primaryYellow.withAlpha(25),
+                                color: subject.corSituacao.withAlpha(25),
                                 borderRadius: BorderRadius.circular(16),
                               ),
                               padding: const EdgeInsets.symmetric(
@@ -598,12 +621,10 @@ class GradeTableWidget extends StatelessWidget {
                                 vertical: 6,
                               ),
                               child: Text(
-                                subject.status,
+                                subject.status.rotulo,
                                 style: TextStyle(
                                   fontSize: 14,
-                                  color: subject.status == 'Aprovado'
-                                      ? EstilosApp.primaryGreen
-                                      : EstilosApp.primaryYellow,
+                                  color: subject.corSituacao,
                                   fontWeight: FontWeight.bold,
                                 ),
                               ),
@@ -690,10 +711,23 @@ class BulletPoint extends StatelessWidget {
 class SubjectGrade {
   final String name;
   final List<double> grades;
-  final double media;
-  final String status;
+  final double? media; // null = nenhuma nota lançada
+  final SituacaoDisciplina status;
 
   SubjectGrade(this.name, this.grades, this.media, this.status);
+
+  /// "—" quando o bimestre ainda não tem nota (0,0 no banco).
+  String notaDoBimestre(int indice) =>
+      indice < grades.length && grades[indice] > 0
+      ? grades[indice].toStringAsFixed(1)
+      : '—';
+
+  Color get corSituacao => switch (status) {
+    SituacaoDisciplina.aprovado => EstilosApp.primaryGreen,
+    SituacaoDisciplina.recuperacao => EstilosApp.primaryYellow,
+    SituacaoDisciplina.reprovado => EstilosApp.primaryRed,
+    SituacaoDisciplina.cursando || SituacaoDisciplina.semNotas => Colors.grey,
+  };
 }
 
 // class SubjectGrades {

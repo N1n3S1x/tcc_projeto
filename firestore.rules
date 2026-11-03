@@ -8,6 +8,9 @@ rules_version = '2';
 //    promover: o próprio usuário não altera o campo `perfil`.
 // 3. Os campos de risco de evasão são gravados SOMENTE pela API de IA (Admin SDK,
 //    que não passa por estas regras). O app apenas lê.
+// 4. Regras não filtram campos na leitura: quem lê um documento lê tudo. Por isso
+//    CPF, renda e contatos ficam em alunos/{id}/privado/dados, fora do alcance dos
+//    professores, e não podem voltar para o documento principal.
 //
 // Testes: testes_regras/ (rodam no emulador do Firestore).
 service cloud.firestore {
@@ -71,6 +74,11 @@ service cloud.firestore {
           'versaoModelo', 'riscoAtualizadoEm', 'desfechoAprendido']);
     }
 
+    // Dados pessoais: só em alunos/{id}/privado/dados
+    function camposPrivados() {
+      return ['cpf', 'dataNascimento', 'responsavel', 'faixaRenda', 'renda', 'telefone', 'email'];
+    }
+
     // O que o professor pode atualizar no aluno: chamada e média das notas
     function camposDoProfessor() {
       return ['aulasRegistradas', 'faltas', 'faltasJustificadas', 'frequencia',
@@ -101,14 +109,31 @@ service cloud.firestore {
     }
 
     // ------------------------------------------------------------------
-    // Alunos (dados de menores: CPF, notas, renda, ocorrências)
+    // Alunos (dados de menores)
     // ------------------------------------------------------------------
     match /alunos/{alunoId} {
       allow read: if ehEquipe() || ehDono(alunoId);
-      allow create: if ehGestao() && semResultadoDaIA();
-      allow update: if (ehGestao() && !alterou().hasAny(camposDaIA()))
+      allow create: if ehGestao() && semResultadoDaIA()
+                    && !request.resource.data.keys().hasAny(camposPrivados());
+      allow update: if (ehGestao() && !alterou().hasAny(camposDaIA().concat(camposPrivados())))
                     || (ehProfessor() && alterou().hasOnly(camposDoProfessor()));
       allow delete: if ehDirecao();
+
+      // CPF, nascimento, responsável, renda e contatos (LGPD: professor não lê)
+      match /privado/{documento} {
+        allow read: if ehGestao() || ehDono(alunoId);
+        allow write: if ehGestao();
+      }
+
+      // O que a escola fez pelo aluno. O registro é assinado por quem criou e, depois
+      // de criado, só recebe o desfecho: o que aconteceu não é reescrito.
+      match /intervencoes/{registro} {
+        allow read: if ehGestao();
+        allow create: if ehGestao() && request.resource.data.responsavelUid == request.auth.uid;
+        allow update: if ehGestao()
+                      && alterou().hasOnly(['status', 'resultado', 'concluidaEm', 'concluidaPorNome']);
+        allow delete: if ehDirecao();
+      }
 
       match /disciplinas/{disciplina} {
         allow read: if ehEquipe() || ehDono(alunoId);
@@ -145,6 +170,13 @@ service cloud.firestore {
 
     match /matriculas/{matricula} {
       allow read, write: if ehGestao();
+    }
+
+    // Calendário escolar (quem altera é a gestão)
+    match /eventos/{evento} {
+      allow read: if ehGestao();
+      allow create: if ehGestao() && request.resource.data.criadoPorUid == request.auth.uid;
+      allow delete: if ehGestao();
     }
 
     // ------------------------------------------------------------------

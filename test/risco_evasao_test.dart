@@ -3,6 +3,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sistema_tcc_final/api/api_ia.dart';
 import 'package:sistema_tcc_final/service/perfis.dart';
 import 'package:sistema_tcc_final/service/risco_evasao.dart';
+import 'package:sistema_tcc_final/telas/tela_login.dart';
+import 'package:sistema_tcc_final/telas/usuarioAluno/tela_aluno.dart';
 
 void main() {
   group('NivelRisco', () {
@@ -46,6 +48,87 @@ void main() {
       expect(mediaDasNotasLancadas([0.0, 0.0]), isNull);
     });
 
+    test('nota digitada: só números de 0 a 10, com vírgula ou ponto', () {
+      expect(lerNota('8,5'), 8.5);
+      expect(lerNota(' 7.25 '), 7.25);
+      expect(lerNota('0'), 0.0);
+      expect(lerNota('10'), 10.0);
+      for (final invalida in [
+        '85',
+        '-1',
+        '10,1',
+        'abc',
+        '8,5,1',
+        'NaN',
+        'Infinity',
+        '',
+      ]) {
+        expect(lerNota(invalida), isNull, reason: invalida);
+      }
+    });
+
+    test('score aparece como votos do comitê, não como probabilidade', () {
+      expect(descreverVotos(0.0), '0 de 7 redes');
+      expect(
+        descreverVotos(0.8571),
+        '6 de 7 redes',
+      ); // a API arredonda a 4 casas
+      expect(descreverVotos(0.1429), '1 de 7 redes');
+      expect(descreverVotos(1.0), '7 de 7 redes');
+      expect(descreverVotos(0.62), '≈ 4 de 7 redes'); // renda não informada
+    });
+
+    test('boletim: bimestre sem nota não conta como zero', () {
+      final so1oBimestre = [8.0, 0.0, 0.0, 0.0];
+      expect(mediaDasNotasLancadas(so1oBimestre), 8.0);
+      expect(SituacaoDisciplina.de(so1oBimestre), SituacaoDisciplina.cursando);
+      expect(
+        SituacaoDisciplina.de([0.0, 0.0, 0.0, 0.0]),
+        SituacaoDisciplina.semNotas,
+      );
+      expect(SituacaoDisciplina.de([]), SituacaoDisciplina.semNotas);
+    });
+
+    test('boletim: resultado final só com os quatro bimestres', () {
+      expect(
+        SituacaoDisciplina.de([7.0, 7.0, 7.0, 7.0]),
+        SituacaoDisciplina.aprovado,
+      );
+      expect(
+        SituacaoDisciplina.de([6.9, 6.9, 6.9, 6.9]),
+        SituacaoDisciplina.recuperacao,
+      );
+      expect(
+        SituacaoDisciplina.de([5.0, 5.0, 5.0, 5.0]),
+        SituacaoDisciplina.recuperacao,
+      );
+      expect(
+        SituacaoDisciplina.de([4.9, 4.9, 4.9, 4.9]),
+        SituacaoDisciplina.reprovado,
+      );
+      // Três notas altas ainda não aprovam, e três baixas ainda não reprovam
+      expect(
+        SituacaoDisciplina.de([9.0, 9.0, 9.0, 0.0]),
+        SituacaoDisciplina.cursando,
+      );
+      expect(
+        SituacaoDisciplina.de([2.0, 2.0, 2.0, 0.0]),
+        SituacaoDisciplina.cursando,
+      );
+    });
+
+    test('boletim: bimestre sem nota aparece vazio, não como 0,0', () {
+      final linha = SubjectGrade(
+        'Matemática',
+        [8.0, 0.0],
+        8.0,
+        SituacaoDisciplina.cursando,
+      );
+      expect(linha.notaDoBimestre(0), '8.0');
+      expect(linha.notaDoBimestre(1), '—');
+      expect(linha.notaDoBimestre(3), '—'); // lista antiga, com menos notas
+    });
+
     test('frequência a partir dos contadores de chamada', () {
       expect(frequenciaPercentual(40, 10), 75.0);
       expect(frequenciaPercentual(0, 0), isNull);
@@ -70,6 +153,16 @@ void main() {
     });
   });
 
+  test('erro de login vira mensagem para o usuário', () {
+    const senhaErrada = 'E-mail ou senha incorretos.';
+    expect(mensagemErroLogin('invalid-credential'), senhaErrada);
+    expect(mensagemErroLogin('wrong-password'), senhaErrada);
+    expect(mensagemErroLogin('user-not-found'), senhaErrada);
+    expect(mensagemErroLogin('too-many-requests'), contains('Aguarde'));
+    expect(mensagemErroLogin('network-request-failed'), contains('internet'));
+    expect(mensagemErroLogin('qualquer-outro'), contains('Não foi possível'));
+  });
+
   test('resposta da API é convertida', () {
     final r = ResultadoRisco.fromJson({
       'risco': 0.857,
@@ -83,15 +176,15 @@ void main() {
     expect(r.fatores, hasLength(1));
   });
 
-  testWidgets('etiqueta mostra ícone, rótulo e percentual', (tester) async {
+  testWidgets('etiqueta mostra ícone, rótulo e votos', (tester) async {
     await tester.pumpWidget(
       const MaterialApp(
         home: Scaffold(
-          body: EtiquetaRisco(nivel: NivelRisco.alto, risco: 0.857),
+          body: EtiquetaRisco(nivel: NivelRisco.alto, risco: 0.8571),
         ),
       ),
     );
-    expect(find.text('Alto · 86%'), findsOneWidget);
+    expect(find.text('Alto · 6 de 7 redes'), findsOneWidget);
     expect(find.byIcon(NivelRisco.alto.icone), findsOneWidget);
   });
 }

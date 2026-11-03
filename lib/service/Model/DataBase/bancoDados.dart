@@ -1,4 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 import 'package:sistema_tcc_final/service/Model/aluno/aluno.dart';
 import 'package:sistema_tcc_final/service/Model/professor/professor.dart';
@@ -64,7 +65,7 @@ class IndicadoresPainel {
 // Escala: nenhuma tela baixa a coleção inteira de alunos. Listas são paginadas
 // no servidor e os indicadores usam `count()` (disponível em web, Android e
 // Windows) ou o resumo por turma que a API mantém.
-class BancoDados implements FonteAlunos {
+class BancoDados implements FonteAlunos, FonteProfessores, FonteEventos {
   // late: só acessa o Firebase no primeiro uso (permite testar as telas)
   late final FirebaseFirestore _db = FirebaseFirestore.instance;
 
@@ -76,6 +77,12 @@ class BancoDados implements FonteAlunos {
   static const String colecaoOcorrencias = 'ocorrencias';
   static const String colecaoMatriculas = 'matriculas';
   static const String colecaoResumoTurmas = 'estatisticas_turmas';
+  static const String colecaoEventos = 'eventos';
+  static const String subColecaoPrivado = 'privado';
+  static const String docPrivado = 'dados';
+  static const String subColecaoIntervencoes = 'intervencoes';
+  static const String subColecaoHistorico = 'historicoRisco';
+  static const int _limiteFicha = 20; // registros por aba da ficha do aluno
 
   // =========================================================================
   // GESTÃO DE USUÁRIO GLOBAL
@@ -108,10 +115,17 @@ class BancoDados implements FonteAlunos {
       // merge + sem nulos: nunca apaga desfecho, risco ou contadores já gravados
       final dados = aluno.toMap()..removeWhere((_, valor) => valor == null);
       dados['nomeBusca'] = normalizarBusca(aluno.getNomeCompleto);
-      await _db
-          .collection(colecaoAlunos)
-          .doc(uidAuth)
-          .set(dados, SetOptions(merge: true));
+      final referencia = _db.collection(colecaoAlunos).doc(uidAuth);
+      final lote = _db.batch()..set(referencia, dados, SetOptions(merge: true));
+      final privados = aluno.dadosPrivados;
+      if (privados.isNotEmpty) {
+        lote.set(
+          referencia.collection(subColecaoPrivado).doc(docPrivado),
+          privados,
+          SetOptions(merge: true),
+        );
+      }
+      await lote.commit();
 
       await salvarUsuarioGlobal(
         uid: uidAuth,
@@ -147,6 +161,109 @@ class BancoDados implements FonteAlunos {
       'evadiu_historico': StatusMatricula.rotuloParaIA(status),
       'situacaoAtualizadaEm': FieldValue.serverTimestamp(),
     });
+  }
+
+  // =========================================================================
+  // FICHA DO ALUNO
+  // =========================================================================
+  @override
+  Future<DadosPrivados?> buscarDadosPrivados(String id) async {
+    final doc = await _db
+        .collection(colecaoAlunos)
+        .doc(id)
+        .collection(subColecaoPrivado)
+        .doc(docPrivado)
+        .get();
+    return doc.exists ? DadosPrivados.fromMap(doc.data()!) : null;
+  }
+
+  @override
+  Future<List<RegistroHistorico>> listarHistoricoRisco(String id) async {
+    final snap = await _db
+        .collection(colecaoAlunos)
+        .doc(id)
+        .collection(subColecaoHistorico)
+        .orderBy('em', descending: true)
+        .limit(_limiteFicha)
+        .get();
+    return snap.docs.map((d) => RegistroHistorico.fromMap(d.data())).toList();
+  }
+
+  @override
+  Future<List<RegistroOcorrencia>> listarOcorrencias(String id) async {
+    final snap = await _db
+        .collection(colecaoOcorrencias)
+        .where('alunoUid', isEqualTo: id)
+        .orderBy('data', descending: true)
+        .limit(_limiteFicha)
+        .get();
+    return snap.docs.map((d) => RegistroOcorrencia.fromMap(d.data())).toList();
+  }
+
+  @override
+  Future<List<Intervencao>> listarIntervencoes(String id) async {
+    final snap = await _db
+        .collection(colecaoAlunos)
+        .doc(id)
+        .collection(subColecaoIntervencoes)
+        .orderBy('data', descending: true)
+        .limit(_limiteFicha)
+        .get();
+    return snap.docs.map((d) => Intervencao.fromMap(d.data(), d.id)).toList();
+  }
+
+  Future<String> _nomeDoUsuarioLogado() async {
+    final uid = FirebaseAuth.instance.currentUser!.uid;
+    final doc = await _db.collection(colecaoGeral).doc(uid).get();
+    return doc.data()?['nome']?.toString() ?? 'Equipe';
+  }
+
+  /// O registro e o contador do aluno são gravados juntos: o contador alimenta a
+  /// lista do painel e o treino da IA, que não pode ler a subcoleção de cada aluno.
+  @override
+  Future<void> registrarIntervencao(
+    String alunoId, {
+    required String tipo,
+    required String descricao,
+    String? riscoNaEpoca,
+  }) async {
+    final nome = await _nomeDoUsuarioLogado();
+    final aluno = _db.collection(colecaoAlunos).doc(alunoId);
+    await (_db.batch()
+          ..set(aluno.collection(subColecaoIntervencoes).doc(), {
+            'tipo': tipo,
+            'descricao': descricao,
+            'responsavelUid': FirebaseAuth.instance.currentUser!.uid,
+            'responsavelNome': nome,
+            'data': FieldValue.serverTimestamp(),
+            'status': Intervencao.emAndamento,
+            'riscoNaEpoca': ?riscoNaEpoca,
+          })
+          ..update(aluno, {
+            'totalIntervencoes': FieldValue.increment(1),
+            'ultimaIntervencaoEm': FieldValue.serverTimestamp(),
+          }))
+        .commit();
+  }
+
+  @override
+  Future<void> concluirIntervencao(
+    String alunoId,
+    String intervencaoId,
+    String resultado,
+  ) async {
+    final nome = await _nomeDoUsuarioLogado();
+    await _db
+        .collection(colecaoAlunos)
+        .doc(alunoId)
+        .collection(subColecaoIntervencoes)
+        .doc(intervencaoId)
+        .update({
+          'status': Intervencao.concluida,
+          'resultado': resultado,
+          'concluidaEm': FieldValue.serverTimestamp(),
+          'concluidaPorNome': nome,
+        });
   }
 
   // =========================================================================
@@ -187,7 +304,7 @@ class BancoDados implements FonteAlunos {
       return PaginaAlunos(
         alunos: snap.docs.map((d) => Aluno.fromMap(d.data(), d.id)).toList(),
       );
-    } else if (termo.isNotEmpty) {
+    } else if (termo.isNotEmpty || filtro.ordemAlfabetica) {
       consulta = _db.collection(colecaoAlunos);
       if (filtro.somenteAtivos) {
         consulta = consulta.where(
@@ -195,10 +312,12 @@ class BancoDados implements FonteAlunos {
           isEqualTo: StatusMatricula.ativo,
         );
       }
-      consulta = consulta
-          .where('nomeBusca', isGreaterThanOrEqualTo: termo)
-          .where('nomeBusca', isLessThan: '$termo')
-          .orderBy('nomeBusca');
+      if (termo.isNotEmpty) {
+        consulta = consulta
+            .where('nomeBusca', isGreaterThanOrEqualTo: termo)
+            .where('nomeBusca', isLessThan: '$termo');
+      }
+      consulta = consulta.orderBy('nomeBusca');
     } else {
       consulta = _alunosFiltrados(filtro);
       if (filtro.nivel != null) {
@@ -349,6 +468,67 @@ class BancoDados implements FonteAlunos {
       return [];
     }
   }
+
+  @override
+  Future<List<Professor>> listarProfessores() async {
+    final snap = await _db.collection(colecaoProfessores).get();
+    return snap.docs.map((d) => Professor.fromMap(d.data(), d.id)).toList()
+      ..sort((a, b) => '${a.nome}'.compareTo('${b.nome}'));
+  }
+
+  @override
+  Future<void> atualizarProfessor(
+    String uid, {
+    required List<String> turmas,
+    required List<String> disciplinas,
+  }) => _db.collection(colecaoProfessores).doc(uid).update({
+    'turmas': turmas,
+    'disciplinas': disciplinas,
+  });
+
+  // =========================================================================
+  // CALENDÁRIO ESCOLAR
+  // =========================================================================
+  @override
+  Future<List<EventoEscolar>> listarEventos(
+    DateTime inicio,
+    DateTime fim,
+  ) async {
+    final snap = await _db
+        .collection(colecaoEventos)
+        .where('data', isGreaterThanOrEqualTo: Timestamp.fromDate(inicio))
+        .where('data', isLessThan: Timestamp.fromDate(fim))
+        .orderBy('data')
+        .get();
+    return snap.docs.map((d) {
+      final dados = d.data();
+      return EventoEscolar(
+        id: d.id,
+        titulo: '${dados['titulo'] ?? 'Evento'}',
+        data: (dados['data'] as Timestamp).toDate(),
+        detalhes: dados['detalhes'] as String?,
+      );
+    }).toList();
+  }
+
+  @override
+  Future<void> criarEvento({
+    required String titulo,
+    required DateTime data,
+    String? detalhes,
+  }) async {
+    await _db.collection(colecaoEventos).add({
+      'titulo': titulo,
+      'data': Timestamp.fromDate(data),
+      'detalhes': ?detalhes,
+      'criadoPorUid': FirebaseAuth.instance.currentUser!.uid,
+      'criadoEm': FieldValue.serverTimestamp(),
+    });
+  }
+
+  @override
+  Future<void> removerEvento(String id) =>
+      _db.collection(colecaoEventos).doc(id).delete();
 
   // =========================================================================
   // GESTÃO DE DISCIPLINAS E NOTAS

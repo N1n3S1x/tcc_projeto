@@ -21,6 +21,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 import preprocessamento as pp
+from contas import ContasFirebase, EmailEmUso
 from servico_risco import (
     ServicoRisco,
     agora_iso,
@@ -35,6 +36,10 @@ PASTA = Path(__file__).resolve().parent
 
 PERFIS_GESTAO = frozenset({"direcao", "coordenacao", "secretaria"})
 PERFIS_EQUIPE = PERFIS_GESTAO | {"professor"}
+PERFIS_CADASTRO = frozenset({"direcao", "secretaria"})  # criam contas e geram links de senha
+# Só para estas contas: a secretaria não pode gerar um link e entrar como direção
+PERFIS_COM_LINK_DE_SENHA = frozenset({"aluno", "professor"})
+PADRAO_EMAIL = r"^[^@\s]+@[^@\s]+\.[^@\s]+$"
 ORIGENS_PADRAO = "https://sistematcc-4a365.web.app,https://sistematcc-4a365.firebaseapp.com"
 
 
@@ -84,6 +89,18 @@ class PedidoRecalculo(BaseModel):
     turma: str | None = None
 
 
+class PedidoAcessoAluno(BaseModel):
+    email: str = Field(pattern=PADRAO_EMAIL, max_length=254)
+
+
+class PedidoProfessor(BaseModel):
+    nome: str = Field(min_length=3, max_length=120)
+    email: str = Field(pattern=PADRAO_EMAIL, max_length=254)
+    telefone: str = Field(default="", max_length=30)
+    turmas: list[str] = Field(default_factory=list, max_length=50)
+    disciplinas: list[str] = Field(default_factory=list, max_length=30)
+
+
 def carregar_servico(repositorio, config: Configuracao) -> ServicoRisco:
     """Modelo publicado no Firestore; se não houver, o arquivo do repositório."""
     if repositorio is not None:
@@ -112,6 +129,7 @@ def criar_app(
     config: Configuracao | None = None,
     verificar_token=_verificar_token_firebase,
     conectar_banco: bool = True,
+    contas=None,
 ) -> FastAPI:
     config = config or Configuracao.do_ambiente()
     if repositorio is None and conectar_banco:
@@ -122,7 +140,7 @@ def criar_app(
     app = FastAPI(
         title="API Fuzzy ARTMAP - Predição de Evasão",
         description="API do TCC: calcula o risco de evasão escolar e explica o resultado.",
-        version="2.0.0",
+        version="2.1.0",
     )
     app.state.servico = servico or carregar_servico(repositorio, config)
     app.state.retreino = {"estado": "nunca executado"}
@@ -176,6 +194,7 @@ def criar_app(
     equipe = exigir_perfil(PERFIS_EQUIPE)
     gestao = exigir_perfil(PERFIS_GESTAO)
     direcao = exigir_perfil(frozenset({"direcao"}))
+    cadastro = exigir_perfil(PERFIS_CADASTRO)
 
     def processar(repo, alunos: list[tuple[str, dict]], usuario: Usuario, atualizar_resumo: bool = True) -> dict:
         """Calcula o risco de vários alunos e grava, em lotes, só o que mudou."""
@@ -228,7 +247,10 @@ def criar_app(
         if doc is None:
             raise HTTPException(404, "Aluno não encontrado.")
         resultado, alterado = processar(repo, [(aluno_id, doc)], usuario)["_respostas"][aluno_id]
-        return {"alunoId": aluno_id, "alterado": alterado, **resultado.para_resposta()}
+        resposta = resultado.para_resposta()
+        if usuario.perfil not in PERFIS_GESTAO:
+            resposta.pop("entrada")  # traz a faixa de renda, que professor não vê
+        return {"alunoId": aluno_id, "alterado": alterado, **resposta}
 
     @app.post("/alunos/risco/recalcular")
     def recalcular_varios(pedido: PedidoRecalculo, usuario: Usuario = Depends(equipe)):
@@ -339,6 +361,90 @@ def criar_app(
             "categoriasPorRede": servico.comite.n_categorias,
             "retreino": app.state.retreino,
         }
+
+    # ---------------- contas de acesso ----------------
+    # Sem senha nenhuma passando por aqui: a conta nasce sem senha e a própria
+    # pessoa define a dela pelo link, que a secretaria entrega.
+    def exigir_contas():
+        nonlocal contas
+        exigir_repositorio()
+        if contas is None:
+            contas = ContasFirebase()
+        return contas
+
+    def gerar_link(gestor, email: str) -> str:
+        try:
+            return gestor.link_de_senha(email)
+        except Exception:
+            log.exception("Falha ao gerar o link de senha")
+            raise HTTPException(502, "A conta está pronta, mas o link não foi gerado. Peça um novo link.")
+
+    def criar_conta(gestor, email: str, nome: str, uid: str | None = None) -> str:
+        try:
+            return gestor.criar(email, nome, uid=uid)
+        except EmailEmUso:
+            raise HTTPException(409, "Já existe uma conta com este e-mail.")
+        except ValueError as erro:
+            raise HTTPException(422, f"Dados inválidos para criar a conta: {erro}")
+
+    @app.post("/contas/aluno/{aluno_id}")
+    def criar_acesso_aluno(aluno_id: str, pedido: PedidoAcessoAluno, usuario: Usuario = Depends(cadastro)):
+        """Dá acesso a um aluno já matriculado. O UID da conta é o id do documento
+        do aluno, que é o que a tela do aluno e as regras esperam. Repetir o pedido
+        só gera um novo link."""
+        repo, gestor = exigir_repositorio(), exigir_contas()
+        doc = repo.obter_aluno(aluno_id)
+        if doc is None:
+            raise HTTPException(404, "Aluno não encontrado.")
+        email = pedido.email.strip().lower()
+        email_atual = gestor.obter_email(aluno_id)
+        nova = email_atual is None
+        if not nova:
+            # O id do documento é escolhido por quem matricula: sem esta conferência,
+            # um "aluno" criado com o UID da direção daria acesso à conta dela
+            perfil = repo.obter_perfil_usuario(aluno_id)
+            if perfil and pp.normalizar_perfil(perfil) != "aluno":
+                raise HTTPException(409, "Este identificador já pertence a uma conta da equipe.")
+            if (email_atual or "").lower() != email:
+                raise HTTPException(409, f"Este aluno já tem acesso com outro e-mail ({email_atual}).")
+        nome = doc.get("nome") or "Aluno"
+        if nova:
+            criar_conta(gestor, email, nome, uid=aluno_id)
+        try:
+            gestor.definir_perfil(aluno_id, "aluno")
+            repo.registrar_conta_aluno(aluno_id, nome, email)
+        except Exception:
+            if nova:
+                gestor.remover(aluno_id)
+            raise
+        return {"uid": aluno_id, "email": email, "novaConta": nova, "link": gerar_link(gestor, email)}
+
+    @app.post("/contas/professor", status_code=201)
+    def criar_conta_professor(pedido: PedidoProfessor, usuario: Usuario = Depends(cadastro)):
+        """Uma conta com este e-mail, mesmo sem perfil, nunca é reaproveitada: qualquer
+        pessoa pode se cadastrar no Firebase com o e-mail de um professor e, com a
+        senha já escolhida por ela, entraria como professor."""
+        repo, gestor = exigir_repositorio(), exigir_contas()
+        email = pedido.email.strip().lower()
+        nome = pedido.nome.strip()
+        uid = criar_conta(gestor, email, nome)
+        try:
+            gestor.definir_perfil(uid, "professor")
+            repo.registrar_conta_professor(uid, nome, email, pedido.telefone.strip(), pedido.turmas, pedido.disciplinas)
+        except Exception:
+            gestor.remover(uid)
+            raise
+        return {"uid": uid, "email": email, "novaConta": True, "link": gerar_link(gestor, email)}
+
+    @app.post("/contas/{uid}/link-senha")
+    def novo_link_de_senha(uid: str, usuario: Usuario = Depends(cadastro)):
+        repo, gestor = exigir_repositorio(), exigir_contas()
+        if pp.normalizar_perfil(repo.obter_perfil_usuario(uid)) not in PERFIS_COM_LINK_DE_SENHA:
+            raise HTTPException(403, "Só é possível gerar link para contas de aluno ou professor.")
+        email = gestor.obter_email(uid)
+        if not email:
+            raise HTTPException(404, "Esta pessoa ainda não tem conta de acesso.")
+        return {"uid": uid, "email": email, "novaConta": False, "link": gerar_link(gestor, email)}
 
     def executar_retreino(repo):
         try:

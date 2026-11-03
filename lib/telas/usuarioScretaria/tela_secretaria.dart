@@ -3,8 +3,10 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
 // AJUSTE ESTES IMPORTS CONFORME O SEU PROJETO
+import 'package:sistema_tcc_final/service/Model/DataBase/bancoDados.dart';
 import 'package:sistema_tcc_final/service/Model/secretaria/secretaria.dart';
 import 'package:sistema_tcc_final/telas/tela_login.dart';
+import 'package:sistema_tcc_final/telas/usuarioScretaria/acessos_view.dart';
 import 'package:sistema_tcc_final/telas/usuarioScretaria/secretariaServices.dart';
 import 'package:sistema_tcc_final/service/escola.dart';
 import 'package:sistema_tcc_final/service/risco_evasao.dart';
@@ -40,9 +42,9 @@ class _TelaSecretariaPrincipalState extends State<TelaSecretariaPrincipal> {
       case 0:
         return const TelaSecretaria(activeSection: 'matriculas');
       case 1:
-        return const TelaSecretaria(activeSection: 'documentos-alunos');
+        return const TelaSecretaria(activeSection: 'acesso-alunos');
       case 2:
-        return const TelaSecretaria(activeSection: 'documentos-professores');
+        return const TelaSecretaria(activeSection: 'professores');
       default:
         return const SizedBox.shrink();
     }
@@ -201,14 +203,14 @@ class _TelaSecretariaPrincipalState extends State<TelaSecretariaPrincipal> {
             isMobile: isMobile,
           ),
           _construirItemMenu(
-            icone: Icons.folder_shared_outlined,
-            titulo: "Docs. Alunos",
+            icone: Icons.vpn_key_outlined,
+            titulo: "Acesso Alunos",
             index: 1,
             isMobile: isMobile,
           ),
           _construirItemMenu(
             icone: Icons.badge_outlined,
-            titulo: "Docs. Professores",
+            titulo: "Professores",
             index: 2,
             isMobile: isMobile,
           ),
@@ -372,8 +374,8 @@ class _TelaSecretariaPrincipalState extends State<TelaSecretariaPrincipal> {
           Text(
             [
               "Gestão de Matrículas",
-              "Documentos de Alunos",
-              "Documentos de Professores",
+              "Acesso dos Alunos",
+              "Professores",
             ][_abaSelecionada],
             style: const TextStyle(
               fontSize: 20,
@@ -450,7 +452,7 @@ class _TelaSecretariaState extends State<TelaSecretaria> {
   String? _studentClass;
   FaixaRenda? _faixaRenda; // null = família preferiu não informar
   bool _isSaving = false;
-  final TextEditingController _searchTermController = TextEditingController();
+  final BancoDados _banco = BancoDados();
 
   // Matrículas recentes: carrega 20 por vez (a escola pode ter milhares)
   static const int _passoMatriculas = 20;
@@ -463,7 +465,6 @@ class _TelaSecretariaState extends State<TelaSecretaria> {
     _studentBirthDateController.dispose();
     _guardianNameController.dispose();
     _guardianPhoneController.dispose();
-    _searchTermController.dispose();
     super.dispose();
   }
 
@@ -617,10 +618,10 @@ class _TelaSecretariaState extends State<TelaSecretaria> {
     Widget conteudo;
     if (widget.activeSection == 'matriculas') {
       conteudo = _buildMatriculasView();
-    } else if (widget.activeSection == 'documentos-alunos') {
-      conteudo = _buildDocumentosAlunosView();
-    } else if (widget.activeSection == 'documentos-professores') {
-      conteudo = _buildDocumentosProfessoresView();
+    } else if (widget.activeSection == 'acesso-alunos') {
+      conteudo = AcessoAlunosView(fonte: _banco);
+    } else if (widget.activeSection == 'professores') {
+      conteudo = ProfessoresView(fonte: _banco);
     } else {
       conteudo = const SizedBox.shrink();
     }
@@ -1072,175 +1073,6 @@ class _TelaSecretariaState extends State<TelaSecretaria> {
     );
   }
 
-  // ================= 2. DOCUMENTOS DE ALUNOS =================
-  Widget _buildDocumentosAlunosView() {
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(32),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Text(
-            "Documentos de Alunos",
-            style: TextStyle(
-              fontSize: 28,
-              fontWeight: FontWeight.bold,
-              color: EstilosApp.textDark,
-            ),
-          ),
-          const SizedBox(height: 4),
-          const Text(
-            "Gerencie e visualize documentos dos alunos",
-            style: TextStyle(color: EstilosApp.textDark),
-          ),
-          const SizedBox(height: 24),
-
-          Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: EstilosApp.border),
-            ),
-            child: TextField(
-              controller: _searchTermController,
-              decoration: const InputDecoration(
-                hintText: "Buscar aluno por nome ou CPF...",
-                prefixIcon: Icon(Icons.search, color: Colors.grey),
-                border: InputBorder.none,
-              ),
-            ),
-          ),
-          const SizedBox(height: 24),
-
-          Container(
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: EstilosApp.border),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Padding(
-                  padding: EdgeInsets.all(20.0),
-                  child: Text(
-                    "Documentos Cadastrados",
-                    style: TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.bold,
-                      color: EstilosApp.textDark,
-                    ),
-                  ),
-                ),
-                const Divider(height: 1),
-                _buildDocItem(
-                  "Certidão de Nascimento - João Silva",
-                  "Enviado em 20/11/2025",
-                  "Aprovado",
-                  Colors.green,
-                  Icons.check,
-                ),
-                const Divider(height: 1),
-                _buildDocItem(
-                  "Histórico Escolar - Maria Santos",
-                  "Enviado em 19/11/2025",
-                  "Pendente",
-                  Colors.orange,
-                  Icons.access_time,
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  // ================= 3. DOCUMENTOS DE PROFESSORES =================
-  Widget _buildDocumentosProfessoresView() {
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(32),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Text(
-            "Documentos de Professores",
-            style: TextStyle(
-              fontSize: 28,
-              fontWeight: FontWeight.bold,
-              color: EstilosApp.textDark,
-            ),
-          ),
-          const SizedBox(height: 4),
-          const Text(
-            "Gerencie e visualize documentos dos professores",
-            style: TextStyle(color: EstilosApp.textDark),
-          ),
-          const SizedBox(height: 24),
-
-          Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: EstilosApp.border),
-            ),
-            child: const TextField(
-              decoration: InputDecoration(
-                hintText: "Buscar professor por nome ou CPF...",
-                prefixIcon: Icon(Icons.search, color: Colors.grey),
-                border: InputBorder.none,
-              ),
-            ),
-          ),
-          const SizedBox(height: 24),
-
-          Container(
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: EstilosApp.border),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Padding(
-                  padding: EdgeInsets.all(20.0),
-                  child: Text(
-                    "Documentos Cadastrados",
-                    style: TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.bold,
-                      color: EstilosApp.textDark,
-                    ),
-                  ),
-                ),
-                const Divider(height: 1),
-                _buildDocItem(
-                  "Diploma de Graduação - Maria Santos",
-                  "Enviado em 15/11/2025",
-                  "Aprovado",
-                  Colors.green,
-                  Icons.check,
-                  isProf: true,
-                ),
-                const Divider(height: 1),
-                _buildDocItem(
-                  "Certificado de Pós-Graduação - Carlos Oliveira",
-                  "Enviado em 14/11/2025",
-                  "Aprovado",
-                  Colors.green,
-                  Icons.check,
-                  isProf: true,
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
   // --- MÉTODOS AUXILIARES ---
   Widget _buildTextField(
     String label,
@@ -1302,96 +1134,6 @@ class _TelaSecretariaState extends State<TelaSecretaria> {
           ),
         ),
       ],
-    );
-  }
-
-  Widget _buildDocItem(
-    String titulo,
-    String subtitulo,
-    String status,
-    Color corStatus,
-    IconData iconeStatus, {
-    bool isProf = false,
-  }) {
-    return Padding(
-      padding: const EdgeInsets.all(20.0),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: isProf ? Colors.purple.shade50 : Colors.blue.shade50,
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Icon(
-                  Icons.description_outlined,
-                  color: isProf ? Colors.purple : Colors.blue,
-                  size: 24,
-                ),
-              ),
-              const SizedBox(width: 16),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    titulo,
-                    style: const TextStyle(
-                      fontWeight: FontWeight.bold,
-                      fontSize: 15,
-                      color: EstilosApp.textDark,
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    subtitulo,
-                    style: const TextStyle(
-                      color: EstilosApp.textDark,
-                      fontSize: 13,
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
-          Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 6,
-                ),
-                decoration: BoxDecoration(
-                  color: corStatus.withAlpha(25),
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                child: Row(
-                  children: [
-                    Icon(iconeStatus, size: 14, color: corStatus),
-                    const SizedBox(width: 4),
-                    Text(
-                      status,
-                      style: TextStyle(
-                        color: corStatus,
-                        fontWeight: FontWeight.bold,
-                        fontSize: 12,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 12),
-              IconButton(
-                onPressed: () {},
-                icon: const Icon(Icons.download_outlined, color: Colors.grey),
-                tooltip: "Visualizar documento",
-              ),
-            ],
-          ),
-        ],
-      ),
     );
   }
 }

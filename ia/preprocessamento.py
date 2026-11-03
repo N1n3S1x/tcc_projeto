@@ -16,11 +16,6 @@ import numpy as np
 
 # Faixas de renda familiar usadas no treino (base sintética: 0,0 / 0,5 / 1,0).
 FAIXAS_RENDA = {"baixa": 0.0, "media": 0.5, "alta": 1.0}
-DESCRICAO_FAIXA = {
-    "baixa": "até 2 salários mínimos",
-    "media": "de 2 a 5 salários mínimos",
-    "alta": "acima de 5 salários mínimos",
-}
 # Só usado para converter registros antigos que guardavam a renda em reais.
 # Valor de 2025 (Decreto nº 12.342/2024) — atualize se a escola usar outro.
 SALARIO_MINIMO = 1518.00
@@ -188,19 +183,17 @@ def extrair_indicadores(doc: dict) -> Indicadores:
     return ind
 
 
-def fatores_de_atencao(frequencia: float, nota_media: float, faixa_renda: str | None) -> list[str]:
-    """Fatores objetivos, em linguagem simples, para a equipe pedagógica."""
+def fatores_de_atencao(frequencia: float, nota_media: float) -> list[str]:
+    """Fatores objetivos, em linguagem simples, para a equipe pedagógica. Ficam no
+    documento do aluno, que os professores leem: a renda nunca aparece aqui (ela
+    está em `privado/dados`, e a gestão a vê na ficha do aluno)."""
     fatores = []
     if frequencia < FREQUENCIA_MINIMA_LDB:
         fatores.append(
             f"Frequência de {frequencia:.0f}%, abaixo do mínimo legal de {FREQUENCIA_MINIMA_LDB:.0f}% (LDB, art. 24)."
         )
     if nota_media < MEDIA_RECUPERACAO:
-        fatores.append(f"Média geral {nota_media:.1f}, abaixo de {MEDIA_RECUPERACAO:.1f} (faixa de recuperação).")
+        fatores.append(f"Média geral {nota_media:.1f}, abaixo do mínimo de {MEDIA_RECUPERACAO:.1f} para recuperação.")
     elif nota_media < MEDIA_APROVACAO:
         fatores.append(f"Média geral {nota_media:.1f}, abaixo da média de aprovação ({MEDIA_APROVACAO:.1f}).")
-    if faixa_renda == "baixa":
-        fatores.append(f"Contexto socioeconômico: renda familiar {DESCRICAO_FAIXA['baixa']}.")
-    elif faixa_renda is None:
-        fatores.append("Faixa de renda não informada: o cálculo considerou a distribuição de renda da base.")
     return fatores

@@ -31,11 +31,14 @@ flowchart LR
 4. **Direção/coordenação** veem a lista de alunos ordenada por risco, com o motivo de cada caso. Quando um aluno
    evade ou conclui, a situação registrada vira um desfecho conhecido e o modelo aprende o caso na hora
    (aprendizado incremental, uma propriedade do ARTMAP).
+5. **Gestão** registra na ficha do aluno o que foi feito (contato com a família, encaminhamento...) e o resultado.
+   A ficha também mostra o histórico de risco, as ocorrências e os dados pessoais.
 
 Regras que evitam erros silenciosos:
 - Falta de dados ou falha da API resultam em **"Não calculado"**, nunca em "baixo risco".
 - Só desfechos conhecidos entram no treino: *Evadido* = 1, *Concluído* = 0. Aluno ativo e **transferido** ficam
-  de fora (transferência não é evasão).
+  de fora (transferência não é evasão). Quem **conclui com intervenção registrada** também fica de fora (ver
+  Limitações); quem evade mesmo com intervenção continua no treino.
 - Os campos de risco são gravados **somente pela API**; as regras do Firestore impedem que o app os altere.
 
 ## O modelo
@@ -72,8 +75,9 @@ Relatórios completos e figuras: [`ia/resultados/`](ia/resultados/).
   ensino superior em Portugal e tem outras variáveis.
 - A renda como variável pode reforçar desigualdades: ela é coletada em faixa, é opcional e aparece como
   "contexto", não como causa. O erro do modelo deve ser acompanhado por faixa de renda.
-- Quando a escola intervém e o aluno permanece, o desfecho "não evadiu" ensina ao modelo que aquele perfil não
-  evade (efeito da própria intervenção). Re-treinos devem considerar isso.
+- Quando a escola intervém e o aluno permanece, o desfecho "não evadiu" ensinaria ao modelo que aquele perfil não
+  evade (efeito da própria intervenção). Por isso esses casos ficam fora do treino, o que só funciona se a escola
+  registrar as intervenções no app.
 
 ## Estrutura
 
@@ -82,11 +86,15 @@ lib/                      app Flutter
   api/api_ia.dart         cliente da API de IA
   service/                modelos, acesso ao Firestore, regras de risco e perfis
   telas/                  telas por perfil (usuarioProfessor/frequencia_view.dart = chamada,
-                          usuarioDiretoria/painel_risco_alunos.dart = painel de risco)
+                          usuarioDiretoria/painel_risco_alunos.dart = painel de risco,
+                          usuarioDiretoria/ficha_aluno.dart = ficha e intervenções,
+                          usuarioDiretoria/calendario_view.dart = calendário,
+                          usuarioScretaria/acessos_view.dart = contas de alunos e professores)
 ia/                       modelo e API (ver ia/README.md)
 firestore.rules           regras de segurança
 testes_regras/            testes das regras no emulador do Firestore
 test/                     testes do app
+.github/workflows/        os três conjuntos de testes, a cada push
 ```
 
 ## Como rodar
@@ -104,6 +112,8 @@ cd ia && python -m unittest discover -s tests            # modelo e API
 cd testes_regras && npm install && npm test              # regras do Firestore (precisa de Java)
 ```
 
+O GitHub Actions roda os três a cada push (`.github/workflows/testes.yml`).
+
 ## Publicação
 
 1. **API (Render):** o serviço publica a pasta `ia/` deste repositório. Configuração: Root Directory `ia`;
@@ -111,7 +121,8 @@ cd testes_regras && npm install && npm test              # regras do Firestore (
    `FIREBASE_CREDENTIALS_JSON` (JSON da conta de serviço) e `PYTHON_VERSION=3.13.4` (o Render só lê
    `.python-version` na raiz do repositório). Opcionais: `ORIGENS_PERMITIDAS` (CORS) e
    `EXIGIR_AUTENTICACAO=false` (só para testes locais). Um push que altera arquivos de `ia/` gera deploy da
-   API; mudanças só no app não geram.
+   API; mudanças só no app não geram. Para não publicar uma versão com teste falhando, use em Settings a opção
+   Auto-Deploy **After CI Checks Pass**.
 2. **Perfis:** `cd ia && python criar_usuarios_teste.py --sincronizar-perfis` grava o perfil de cada usuário como
    *custom claim* (os usuários precisam sair e entrar de novo). Para as contas de teste e alunos de
    demonstração: `python criar_usuarios_teste.py --alunos-demo 40`.
@@ -119,9 +130,13 @@ cd testes_regras && npm install && npm test              # regras do Firestore (
    `firestore.rules` e `firestore.indexes.json`; os índices levam alguns minutos para ficar prontos, e até lá o
    painel avisa que o índice está sendo criado). Atenção: `firebase deploy` sem `--only` publica tudo.
 4. **App:** `flutter build web` e `firebase deploy --only hosting`. Android: `flutter build apk` (Android 6.0+,
-   API 23, exigência dos plugins do Firebase). Windows: `flutter build windows`.
-5. **Uma vez, depois de publicar:** no painel da diretoria, clique em **Recalcular riscos**. Isso grava o
-   resultado, o campo de busca e o resumo por turma dos alunos cadastrados antes desta versão.
+   API 23, exigência dos plugins do Firebase). Windows: `flutter build windows`. Os cartões de teste do login só
+   aparecem em `flutter run`: as versões geradas com `flutter build` não os têm.
+5. **Dados pessoais (uma vez, depois dos passos 1 a 4):** `cd ia && python migrar_dados_privados.py` mostra o que
+   mudaria; com `--aplicar`, move CPF, renda e contatos para `alunos/{id}/privado/dados`.
+6. **Uma vez, depois da migração:** no painel da diretoria, clique em **Recalcular riscos**. Isso grava o
+   resultado, o campo de busca e o resumo por turma dos alunos cadastrados antes desta versão e tira a renda dos
+   textos de fatores e perfil, que os professores leem.
 
 ## Escalabilidade
 
@@ -143,9 +158,13 @@ Nenhuma tela baixa a coleção inteira de alunos, então o tempo de resposta nã
 
 - Todo acesso exige login; cada perfil acessa só o que precisa (regras testadas em `testes_regras/`).
 - Ninguém altera o próprio perfil de acesso; perfis de equipe são definidos pela direção ou pelo Admin SDK.
-- Dados de crianças e adolescentes (LGPD, art. 14): a renda é pedida em faixa e é opcional, o CPF não é
-  duplicado em outras coleções e a tela do aluno não exibe o rótulo de risco (evita estigmatizar).
+- Contas de aluno e professor são criadas pela secretaria ou pela direção, por meio da API. A conta nasce sem
+  senha e a pessoa define a dela por um link. O link só é gerado para contas de aluno e professor.
+- Dados de crianças e adolescentes (LGPD, art. 14): a renda é pedida em faixa e é opcional, e a tela do aluno
+  não exibe o rótulo de risco (evita estigmatizar). CPF, nascimento, responsável, renda e contatos ficam em
+  `alunos/{id}/privado/dados`, que só a gestão e o próprio aluno leem; os professores leem só o documento
+  principal, e as regras impedem que esses dados voltem para ele.
 - O risco é apoio à decisão, com histórico de cada predição (quem pediu, dados de entrada e versão do modelo),
   o que permite a revisão humana de decisões automatizadas (LGPD, art. 20).
-- Os cartões de "Preenchimento rápido (Teste)" do login existem só para o desenvolvimento e devem ser removidos
-  antes de usar o sistema com dados reais.
+- Os cartões de "Preenchimento rápido (Teste)" do login só existem em `flutter run`. As contas de teste
+  (`criar_usuarios_teste.py`) continuam valendo no Firebase e devem ser removidas antes de usar dados reais.

@@ -7,9 +7,12 @@
 | `servico_risco.py` | Calcula o risco de um aluno, explica o resultado e aprende novos casos |
 | `aplicacao.py` / `api.py` | API FastAPI (autenticação, perfis, rotas) e ponto de entrada do Render |
 | `repositorio.py` | Acesso ao Firestore pelo Admin SDK |
+| `contas.py` | Contas de acesso no Firebase Authentication |
+| `migrar_dados_privados.py` | Move CPF, renda e contatos dos alunos para `alunos/{id}/privado/dados` (só grava com `--aplicar`) |
 | `gerar_dados_ficticios.py` | Gera a base sintética `dados/dados_alunos_tcc.csv` e calcula o teto teórico |
 | `treinar_modelo.py` | Avalia os modelos, gera `resultados/` e o modelo publicado `modelo/modelo_fuzzy_artmap.json` |
 | `validar_base_publica.py` | Avalia o método numa base pública com alunos reais (UCI) |
+| `validar_base_ufrn.py` | Avalia o método com alunos reais brasileiros (dados abertos da UFRN), com frequência, nota e renda |
 | `criar_usuarios_teste.py` | Contas de teste, alunos de demonstração e sincronização de perfis (custom claims) |
 
 ## Comandos (dentro desta pasta)
@@ -18,6 +21,7 @@
 pip install -r requirements-dev.txt     # requirements.txt tem só o necessário para a API
 python treinar_modelo.py                # avaliação + figuras + modelo de produção
 python validar_base_publica.py          # baixa a base da UCI na 1ª execução
+python validar_base_ufrn.py             # baixa cerca de 1 GB da UFRN na 1ª execução (fica em dados/publicos/, fora do git)
 python -m unittest discover -s tests    # testes
 uvicorn api:app --reload                # API local; documentação em http://127.0.0.1:8000/docs
 ```
@@ -38,10 +42,18 @@ fora do git). Para testar sem login: `EXIGIR_AUTENTICACAO=false uvicorn api:app 
 | `POST /alunos/{id}/desfecho` | gestão | situação mudou: aprende o desfecho e atualiza o risco |
 | `GET /modelo` | gestão | versão, métricas e estado do re-treino |
 | `POST /modelo/retreinar` | direção | re-treino completo; só publica se recall e F1 ≥ 70% |
+| `POST /contas/aluno/{id}` | direção, secretaria | dá acesso a um aluno matriculado (UID da conta = id do documento) e devolve o link de senha |
+| `POST /contas/professor` | direção, secretaria | cria a conta e o cadastro do professor e devolve o link de senha |
+| `POST /contas/{uid}/link-senha` | direção, secretaria | novo link, só para contas de aluno e professor |
 
 Todas as rotas que calculam risco gravam só o que mudou, em lotes, registram no histórico só as mudanças de
 nível e atualizam `estatisticas_turmas` (alunos ativos e média de cada turma, usados pela visão geral do app).
-A API lê dos alunos apenas os campos de que precisa (CPF e contatos ficam de fora).
+A API lê dos alunos apenas os campos de que precisa: da subcoleção `privado` só a renda (CPF e contatos ficam de
+fora). A renda não entra nos textos gravados no documento do aluno, que os professores leem, e a resposta de
+`POST /alunos/{id}/risco` para professor não traz a entrada do cálculo.
+
+A API nunca recebe nem guarda senhas. E-mail já cadastrado é recusado em vez de reaproveitado: qualquer pessoa pode
+criar uma conta no Firebase com o e-mail de outra, e ela herdaria o perfil de professor.
 
 O modelo publicado fica no Firestore (`modelos_ia/atual`, com backup em `modelos_ia/anterior`), porque o disco do
 Render é apagado a cada reinício.

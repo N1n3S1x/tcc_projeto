@@ -17,3 +17,11 @@ const List<String> turmasDaEscola = [
   "9º Ano A",
   "9º Ano B",
 ];
+
+const List<String> disciplinasDaEscola = [
+  "Matemática",
+  "Português",
+  "Ciências",
+  "História",
+  "Geografia",
+];

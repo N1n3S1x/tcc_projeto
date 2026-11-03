@@ -91,9 +91,13 @@ class ApiIA {
         ultimoErro = null;
         return dados;
       }
-      ultimoErro =
-          dados['detail']?.toString() ??
-          'Erro ${resposta.statusCode} na API de IA.';
+      // `detail` é texto nos erros da API e lista nos de validação dos campos
+      final detalhe = dados['detail'];
+      ultimoErro = detalhe is String
+          ? detalhe
+          : detalhe != null
+          ? 'Dados inválidos.'
+          : 'Erro ${resposta.statusCode} na API de IA.';
     } on TimeoutException {
       ultimoErro = 'A API de IA não respondeu a tempo.';
     } catch (_) {
@@ -139,6 +143,37 @@ class ApiIA {
 
   static Future<Map<String, dynamic>?> retreinarModelo() =>
       _requisitar('POST', '/modelo/retreinar');
+
+  // Contas de acesso. A resposta traz o link para a pessoa definir a própria senha.
+  static Future<Map<String, dynamic>?> criarAcessoAluno(
+    String alunoId,
+    String email,
+  ) => _requisitar(
+    'POST',
+    '/contas/aluno/${_id(alunoId)}',
+    corpo: {'email': email},
+  );
+
+  static Future<Map<String, dynamic>?> criarContaProfessor({
+    required String nome,
+    required String email,
+    required String telefone,
+    required List<String> turmas,
+    required List<String> disciplinas,
+  }) => _requisitar(
+    'POST',
+    '/contas/professor',
+    corpo: {
+      'nome': nome,
+      'email': email,
+      'telefone': telefone,
+      'turmas': turmas,
+      'disciplinas': disciplinas,
+    },
+  );
+
+  static Future<Map<String, dynamic>?> novoLinkDeSenha(String uid) =>
+      _requisitar('POST', '/contas/${_id(uid)}/link-senha');
 
   /// Simulação: risco para valores informados, sem gravar nada.
   static Future<ResultadoRisco?> simular({
