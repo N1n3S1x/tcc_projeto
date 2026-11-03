@@ -166,5 +166,7 @@ Nenhuma tela baixa a coleção inteira de alunos, então o tempo de resposta nã
   principal, e as regras impedem que esses dados voltem para ele.
 - O risco é apoio à decisão, com histórico de cada predição (quem pediu, dados de entrada e versão do modelo),
   o que permite a revisão humana de decisões automatizadas (LGPD, art. 20).
+- O login vale só enquanto o app está aberto (`lib/service/sessao.dart`): na web fica guardado só na aba e, no
+  Windows e no Android, a sessão anterior é apagada na abertura seguinte.
 - Os cartões de "Preenchimento rápido (Teste)" do login só existem em `flutter run`. As contas de teste
   (`criar_usuarios_teste.py`) continuam valendo no Firebase e devem ser removidas antes de usar dados reais.

@@ -1,0 +1,99 @@
+import 'dart:async';
+
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:sistema_tcc_final/service/sessao.dart';
+
+class _UsuarioFalso extends Fake implements User {}
+
+class _AuthFalso extends Fake implements FirebaseAuth {
+  _AuthFalso({this.logado = false, this.estado});
+
+  bool logado;
+  final Stream<User?>? estado;
+  final List<String> chamadas = [];
+  Object? erroAoSair;
+
+  @override
+  User? get currentUser => logado ? _UsuarioFalso() : null;
+
+  @override
+  Stream<User?> authStateChanges() =>
+      estado ?? Stream.value(logado ? _UsuarioFalso() : null);
+
+  @override
+  Future<void> signOut() async {
+    chamadas.add('signOut');
+    if (erroAoSair != null) throw erroAoSair!;
+    logado = false;
+  }
+
+  @override
+  Future<void> setPersistence(Persistence persistence) async {
+    chamadas.add('setPersistence:${persistence.name}');
+  }
+}
+
+void main() {
+  group('Windows e Android', () {
+    test('quem fechou sem sair precisa entrar de novo', () async {
+      final auth = _AuthFalso(logado: true);
+      await limitarLoginAoAppAberto(auth, web: false);
+      expect(auth.currentUser, isNull);
+      expect(auth.chamadas, ['signOut']);
+    });
+
+    test('sem login salvo não faz nada', () async {
+      final auth = _AuthFalso();
+      await limitarLoginAoAppAberto(auth, web: false);
+      expect(auth.chamadas, isEmpty);
+    });
+
+    test('espera o login salvo carregar antes de sair', () async {
+      final carregado = StreamController<User?>();
+      addTearDown(carregado.close);
+      final auth = _AuthFalso(estado: carregado.stream);
+      var terminou = false;
+      final abertura = limitarLoginAoAppAberto(
+        auth,
+        web: false,
+      ).then((_) => terminou = true);
+
+      await Future<void>.delayed(Duration.zero);
+      expect(terminou, isFalse);
+      expect(auth.chamadas, isEmpty);
+
+      auth.logado = true; // o login salvo terminou de carregar
+      carregado.add(_UsuarioFalso());
+      await abertura;
+      expect(auth.chamadas, ['signOut']);
+    });
+
+    testWidgets('se o carregamento não responder, o app abre mesmo assim', (
+      tester,
+    ) async {
+      final nunca = StreamController<User?>();
+      addTearDown(nunca.close);
+      var abriu = false;
+      unawaited(
+        limitarLoginAoAppAberto(
+          _AuthFalso(estado: nunca.stream),
+          web: false,
+        ).then((_) => abriu = true),
+      );
+      await tester.pump(const Duration(seconds: 6));
+      expect(abriu, isTrue);
+    });
+
+    test('falha ao sair não impede o app de abrir', () async {
+      final auth = _AuthFalso(logado: true)..erroAoSair = Exception('sem rede');
+      await expectLater(limitarLoginAoAppAberto(auth, web: false), completes);
+    });
+  });
+
+  test('web: o login fica só na aba e nada é apagado na abertura', () async {
+    final auth = _AuthFalso(logado: true);
+    await limitarLoginAoAppAberto(auth, web: true);
+    expect(auth.chamadas, ['setPersistence:SESSION']);
+  });
+}
