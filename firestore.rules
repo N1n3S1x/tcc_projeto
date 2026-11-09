@@ -166,6 +166,16 @@ service cloud.firestore {
                     || (ehProfessor() && request.resource.data.professorUid == request.auth.uid);
       allow update, delete: if ehGestao()
                     || (ehProfessor() && resource.data.professorUid == request.auth.uid);
+
+      // Quem fez a atividade: dado de aluno, só o professor dela e a gestão acessam
+      function ehProfessorDaAtividade() {
+        return ehProfessor()
+          && get(/databases/$(database)/documents/atividades/$(atividade)).data.professorUid == request.auth.uid;
+      }
+
+      match /entregas/{alunoUid} {
+        allow read, write: if ehGestao() || ehProfessorDaAtividade();
+      }
     }
 
     match /matriculas/{matricula} {

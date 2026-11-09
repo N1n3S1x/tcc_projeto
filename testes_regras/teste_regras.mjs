@@ -144,6 +144,39 @@ describe("professor", () => {
     await assertFails(getDoc(doc(db, "funcionarios/dir")));
   });
 
+  test("atividades: lista as que publicou e só altera as suas", async () => {
+    const db = como("prof");
+    await assertSucceeds(addDoc(collection(db, "atividades"), { titulo: "Lista 1", turma: "9º Ano A", professorUid: "prof" }));
+    await assertFails(addDoc(collection(db, "atividades"), { titulo: "Forjada", turma: "9º Ano A", professorUid: "outro" }));
+    const minhas = await assertSucceeds(getDocs(query(collection(db, "atividades"), where("professorUid", "==", "prof"))));
+    if (minhas.size !== 1) throw new Error(`esperava 1 atividade, veio ${minhas.size}`);
+  });
+
+  test("atividades: edita, fecha e marca quem fez só nas suas", async () => {
+    await ambiente.withSecurityRulesDisabled(async (contexto) => {
+      await setDoc(doc(contexto.firestore(), "atividades/a1"), {
+        titulo: "Lista 1", turma: "9º Ano A", professorUid: "prof", status: "Ativa",
+      });
+    });
+    const dono = como("prof");
+    const outro = como("prof2", { perfil: "professor" });
+    await assertSucceeds(updateDoc(doc(dono, "atividades/a1"), { titulo: "Lista 2", descricao: "Nova" }));
+    await assertSucceeds(updateDoc(doc(dono, "atividades/a1"), { status: "Encerrada" }));
+    await assertSucceeds(updateDoc(doc(dono, "atividades/a1"), { dataFim: new Date(2026, 11, 20) }));
+    await assertFails(updateDoc(doc(outro, "atividades/a1"), { status: "Ativa" }));
+
+    await assertSucceeds(setDoc(doc(dono, "atividades/a1/entregas/aluno1"), { alunoNome: "João", entregueEm: serverTimestamp() }));
+    await assertSucceeds(getDocs(collection(dono, "atividades/a1/entregas")));
+    await assertSucceeds(deleteDoc(doc(dono, "atividades/a1/entregas/aluno1")));
+    await assertSucceeds(setDoc(doc(dono, "atividades/a1/entregas/aluno1"), { alunoNome: "João" }));
+
+    await assertFails(getDocs(collection(outro, "atividades/a1/entregas")));
+    await assertFails(setDoc(doc(outro, "atividades/a1/entregas/aluno2"), { alunoNome: "Ana" }));
+    await assertFails(getDocs(collection(como("aluno1"), "atividades/a1/entregas")));
+    await assertFails(setDoc(doc(como("aluno1"), "atividades/a1/entregas/aluno1"), { alunoNome: "João" }));
+    await assertSucceeds(getDocs(collection(como("sec"), "atividades/a1/entregas")));
+  });
+
   test("ocorrências: vê só as suas e registra em seu nome", async () => {
     const db = como("prof");
     await assertSucceeds(getDocs(query(collection(db, "ocorrencias"), where("professorUid", "==", "prof"))));

@@ -1,18 +1,21 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart';
 import 'package:sistema_tcc_final/service/Model/aluno/aluno.dart';
+import 'package:sistema_tcc_final/service/Model/professor/atividade.dart';
 import 'package:sistema_tcc_final/service/risco_evasao.dart';
 
 /// Situação de um aluno numa chamada (aula).
 enum Presenca { presente, falta, justificada }
 
-class ProfessorService {
+class ProfessorService implements AcoesAtividades {
   final FirebaseFirestore _db = FirebaseFirestore.instance;
 
   static const String colecaoAlunos = 'alunos';
   static const String colecaoProfessores = 'professores';
   static const String subColecaoDisciplinas = 'disciplinas';
   static const String colecaoChamadas = 'chamadas';
+  static const String colecaoAtividades = 'atividades';
+  static const String subColecaoEntregas = 'entregas';
 
   /// Busca a lista de disciplinas que o professor leciona a partir do perfil dele no Firestore
   Future<List<String>> buscarDisciplinasDoProfessor(String uidProfessor) async {
@@ -221,6 +224,79 @@ class ProfessorService {
     }
   }
 
+  /// Atividades publicadas pelo professor, atualizadas ao vivo.
+  Stream<List<AtividadePublicada>> observarAtividadesPublicadas(
+    String professorUid,
+  ) {
+    return _db
+        .collection('atividades')
+        .where('professorUid', isEqualTo: professorUid)
+        .snapshots()
+        .map(
+          (snap) => snap.docs
+              .map((d) => AtividadePublicada.fromMap(d.data(), d.id))
+              .toList(),
+        );
+  }
+
+  @override
+  Future<void> editarAtividade(
+    String id, {
+    required String titulo,
+    required String descricao,
+  }) => _db.collection(colecaoAtividades).doc(id).update({
+    'titulo': titulo,
+    'descricao': descricao,
+  });
+
+  @override
+  Future<void> alterarPrazo(String id, DateTime inicio, DateTime fim) =>
+      _db.collection(colecaoAtividades).doc(id).update({
+        'dataInicio': Timestamp.fromDate(inicio),
+        'dataFim': Timestamp.fromDate(fim),
+      });
+
+  @override
+  Future<void> definirAberta(String id, bool aberta) =>
+      _db.collection(colecaoAtividades).doc(id).update({
+        'status': aberta
+            ? AtividadePublicada.statusAberta
+            : AtividadePublicada.statusFechada,
+      });
+
+  @override
+  Stream<List<EntregaAtividade>> observarEntregas(String atividadeId) {
+    return _db
+        .collection(colecaoAtividades)
+        .doc(atividadeId)
+        .collection(subColecaoEntregas)
+        .snapshots()
+        .map(
+          (snap) => snap.docs
+              .map((d) => EntregaAtividade.fromMap(d.data(), d.id))
+              .toList(),
+        );
+  }
+
+  @override
+  Future<void> marcarEntrega(
+    String atividadeId, {
+    required String alunoUid,
+    required String alunoNome,
+    required bool entregue,
+  }) {
+    final entrega = _db
+        .collection(colecaoAtividades)
+        .doc(atividadeId)
+        .collection(subColecaoEntregas)
+        .doc(alunoUid);
+    if (!entregue) return entrega.delete();
+    return entrega.set({
+      'alunoNome': alunoNome,
+      'entregueEm': FieldValue.serverTimestamp(),
+    });
+  }
+
   // Ocorrências
 
   /// Registra uma nova ocorrência para um aluno no Firestore
@@ -251,6 +327,7 @@ class ProfessorService {
   // Frequência
 
   /// Alunos ativos da turma, com os contadores de frequência atuais.
+  @override
   Future<List<Aluno>> buscarAlunosAtivosDaTurma(String turma) async {
     final snap = await _db
         .collection(colecaoAlunos)

@@ -4,9 +4,11 @@ import 'package:flutter/material.dart';
 import 'package:sistema_tcc_final/api/api_ia.dart';
 import 'package:sistema_tcc_final/service/Model/DataBase/bancoDados.dart';
 import 'package:sistema_tcc_final/telas/tela_login.dart';
+import 'package:sistema_tcc_final/telas/usuarioProfessor/atividades_publicadas_view.dart';
 import 'package:sistema_tcc_final/telas/usuarioProfessor/frequencia_view.dart';
 
 // AJUSTE ESTES IMPORTS CONFORME O SEU PROJETO
+import 'package:sistema_tcc_final/service/Model/professor/atividade.dart';
 import 'package:sistema_tcc_final/service/Model/professor/professor.dart';
 import 'package:sistema_tcc_final/service/risco_evasao.dart';
 import 'package:sistema_tcc_final/telas/usuarioProfessor/acoes/professorServices.dart';
@@ -1000,6 +1002,12 @@ class LancarAtividadesView extends StatefulWidget {
 class _LancarAtividadesViewState extends State<LancarAtividadesView> {
   final ProfessorService _professorService = ProfessorService();
 
+  // Criado uma vez só: reconstruir a tela não pode refazer a consulta
+  late final Stream<List<AtividadePublicada>> _atividadesPublicadas =
+      _professorService.observarAtividadesPublicadas(
+        FirebaseAuth.instance.currentUser!.uid,
+      );
+
   String? _disciplinaSelecionada;
   String? _turmaSelecionada;
 
@@ -1043,61 +1051,7 @@ class _LancarAtividadesViewState extends State<LancarAtividadesView> {
       cancelText: 'CANCELAR',
       confirmText: 'CONFIRMAR',
       saveText: 'SALVAR',
-      builder: (context, child) {
-        return Theme(
-          data: ThemeData.light().copyWith(
-            // Cor principal dos botões, seleções e círculos das datas
-            colorScheme: const ColorScheme.light(
-              primary: Color(0xFF5546FF), // O nosso tom Índigo/Roxo padrão
-              onPrimary: Colors.white,
-              surface: Colors.white,
-              onSurface: Color(0xFF0F172A), // Texto escuro profissional
-              secondary: Color(0xFF5546FF),
-            ),
-            // Estilização global dos textos e botões do pop-up do calendário
-            textButtonTheme: TextButtonThemeData(
-              style: TextButton.styleFrom(
-                foregroundColor: const Color(
-                  0xFF5546FF,
-                ), // Cor dos botões de Ação (Confirmar/Cancelar)
-                textStyle: const TextStyle(
-                  fontWeight: FontWeight.bold,
-                  fontSize: 14,
-                ),
-              ),
-            ),
-            dialogTheme: DialogThemeData(
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(
-                  16,
-                ), // Bordas bem arredondadas estilo Material 3
-              ),
-            ),
-          ),
-          child: Dialog(
-            backgroundColor: Colors.transparent,
-            elevation: 8,
-            child: Container(
-              constraints: const BoxConstraints(maxWidth: 450, maxHeight: 600),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(16),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withAlpha(25),
-                    blurRadius: 20,
-                    offset: const Offset(0, 10),
-                  ),
-                ],
-              ),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(16),
-                child: child!,
-              ),
-            ),
-          ),
-        );
-      },
+      builder: temaDoSeletorDePeriodo,
     );
 
     if (picked != null) {
@@ -1393,6 +1347,14 @@ class _LancarAtividadesViewState extends State<LancarAtividadesView> {
                 ),
               ],
             ),
+          ),
+
+          const SizedBox(height: 24),
+          AtividadesPublicadasView(
+            atividades: _atividadesPublicadas,
+            acoes: _professorService,
+            turmas: widget.professor.turmas,
+            disciplinas: widget.professor.disciplinas,
           ),
         ],
       ),
