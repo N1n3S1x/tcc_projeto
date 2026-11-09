@@ -1,6 +1,6 @@
 # Validação do método com alunos reais da UFRN
 
-Gerado por `validar_base_ufrn.py` em 03/11/2026 16:52.
+Gerado por `validar_base_ufrn.py` em 03/11/2026 17:57.
 
 **Base:** UNIVERSIDADE FEDERAL DO RIO GRANDE DO NORTE. *Portal de Dados Abertos*, conjuntos Matrículas em
 Componentes, Turmas, Componentes Curriculares, Situações de Discentes e Dados Sócio-Econômicos de Discentes
@@ -54,9 +54,10 @@ Só os **5035 alunos** com renda declarada no ingresso (22,5% da base), dos quai
 | Árvore de decisão (prof. 3) | 73,0% | 77,8% | 56,6% | 0,655 | 0,767 |  |
 | Random Forest | 71,0% | 72,8% | 57,3% | 0,641 | 0,761 |  |
 | **Comitê de 7 redes Fuzzy ARTMAP** | 64,9% | 61,5% | 60,2% | 0,608 | 0,692 | hiperparâmetros do TCC |
-| **Comitê do sistema (treinado na base sintética)** | 62,9% | 67,1% | 35,5% | 0,464 | 0,646 | versão 20261013-1836-e0dbfb, sem re-treino |
+| **Comitê do repositório (treinado na base sintética)** | 62,9% | 67,1% | 35,5% | 0,464 | 0,646 | versão 20261013-1836-e0dbfb, sem re-treino |
+| **Comitê em produção (base sintética + 1 caso(s) aprendido(s))** | 65,7% | 80,1% | 32,3% | 0,460 | 0,657 | versão 20261014-0420-f4f726, sem re-treino |
 
-A última linha é o modelo do repositório, treinado só com a base sintética e sem nenhum ajuste a estes dados.
+O comitê do repositório foi treinado só com a base sintética e não recebeu nenhum ajuste a estes dados. O comitê em produção, lido do Firestore em 03/11/2026, foi treinado em 2026-10-13 e aprendeu 1 caso(s) depois disso (última atualização em 2026-10-14). A previsão dele difere da do comitê do repositório para 292 dos 5035 alunos (5,8%): ele sinaliza 18,2% dos alunos, contra 24,0% do comitê do repositório.
 
 ## 3. O mesmo grupo, sem a renda
 
@@ -80,7 +81,7 @@ A última linha é o modelo do repositório, treinado só com a base sintética 
 
 ## Limitações
 
-- **Graduação, não educação básica:** idade, regras (média de aprovação) e motivos de evasão são outros.
+- **Graduação, não educação básica:** idade, regras de avaliação e motivos de evasão podem ser outros.
 - **Evasão de curso:** a regra não separa desistência de troca de curso ou transferência, porque o código do aluno
   muda a cada vínculo. O sistema trata transferência como "fora do treino"; aqui ela conta como evasão.
 - **Renda:** só quem respondeu ao questionário no ingresso, com valores autodeclarados e alguns erros de digitação

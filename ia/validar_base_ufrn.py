@@ -12,11 +12,12 @@ concluiu = última situação FORMADO/CONCLUÍDO; desconhecido = FORMANDO ou com
 desde 2024; evadiu = todos os demais. O relatório confere essa regra com os totais
 oficiais do arquivo "Discentes", do qual só são lidas colunas sem dado pessoal.
 
-Uso: python validar_base_ufrn.py   (baixa cerca de 1 GB na 1ª execução; guarda só o necessário)
+Uso: python validar_base_ufrn.py [--producao]   (baixa cerca de 1 GB na 1ª execução; guarda só o necessário)
 """
 
 from __future__ import annotations
 
+import argparse
 import json
 import re
 import urllib.request
@@ -260,7 +261,29 @@ def montar_base() -> tuple[pd.DataFrame, dict]:
     return base, resumo
 
 
+def aplicar_modelo(nome: str, dados: dict, X: np.ndarray, y: np.ndarray) -> tuple[dict, np.ndarray]:
+    """Aplica um modelo salvo, sem re-treino: devolve a linha da tabela e as previsões."""
+    score = ComiteFuzzyARTMAP.de_dict(dados["modelo"]).score_lote(X)
+    previsto = (score >= 0.5).astype(int)
+    return resumir(nome, [metricas(y, previsto, score)], f"versão {dados['metadados']['versao']}, sem re-treino"), previsto
+
+
+def ler_modelo_em_producao() -> dict:
+    """Só leitura de modelos_ia/atual; precisa da chave da conta de serviço."""
+    from repositorio import conectar_firestore
+
+    repositorio = conectar_firestore()
+    dados = repositorio.carregar_modelo() if repositorio else None
+    if not dados:
+        raise SystemExit("Não foi possível ler o modelo em produção no Firestore.")
+    return dados
+
+
 def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--producao", action="store_true", help="avalia também o modelo em produção (só leitura no Firestore)")
+    producao = parser.parse_args().producao
+
     base, resumo = montar_base()
     # Sorteia a ordem: a 1ª rede do comitê treina na ordem dos dados, que viria por ingresso.
     base = base.sample(frac=1, random_state=SEMENTE).reset_index(drop=True)
@@ -279,10 +302,21 @@ def main() -> None:
     sem_renda = avaliar(tres[:, :2], y_renda, escalar=False)
 
     modelo = json.loads(ARQUIVO_MODELO.read_text(encoding="utf-8"))
-    score = ComiteFuzzyARTMAP.de_dict(modelo["modelo"]).score_lote(tres)
-    sistema = resumir("Comitê do sistema (treinado na base sintética)", [metricas(y_renda, (score >= 0.5).astype(int), score)],
-                      f"versão {modelo['metadados']['versao']}, sem re-treino")
-    com_tres.append(sistema)
+    repositorio, previsto_arquivo = aplicar_modelo("Comitê do repositório (treinado na base sintética)", modelo, tres, y_renda)
+    com_tres.append(repositorio)
+    nota_producao = ""
+    if producao:
+        dados = ler_modelo_em_producao()
+        casos = dados["metadados"].get("casos_incrementais", 0)
+        linha, previsto = aplicar_modelo(f"Comitê em produção (base sintética + {casos} caso(s) aprendido(s))", dados, tres, y_renda)
+        com_tres.append(linha)
+        mudou = previsto != previsto_arquivo
+        nota_producao = (
+            f" O comitê em produção, lido do Firestore em {datetime.now():%d/%m/%Y}, foi treinado em {dados['metadados']['treinado_em'][:10]} e "
+            f"aprendeu {casos} caso(s) depois disso (última atualização em {dados['metadados']['atualizado_em'][:10]}). A previsão dele difere da do "
+            f"comitê do repositório para {mudou.sum()} dos {len(y_renda)} alunos ({pct(mudou.mean())}): ele sinaliza {pct(previsto.mean())} dos alunos, "
+            f"contra {pct(previsto_arquivo.mean())} do comitê do repositório."
+        )
 
     print("Avaliando todos os alunos, com 2 atributos...", flush=True)
     todos_dois = avaliar(dois, y, escalar=False)
@@ -347,7 +381,7 @@ Só os **{com_renda.sum()} alunos** com renda declarada no ingresso ({pct(com_re
 
 {tabela_markdown(com_tres)}
 
-A última linha é o modelo do repositório, treinado só com a base sintética e sem nenhum ajuste a estes dados.
+O comitê do repositório foi treinado só com a base sintética e não recebeu nenhum ajuste a estes dados.{nota_producao}
 
 ## 3. O mesmo grupo, sem a renda
 
@@ -359,7 +393,7 @@ A última linha é o modelo do repositório, treinado só com a base sintética 
 
 ## Limitações
 
-- **Graduação, não educação básica:** idade, regras (média de aprovação) e motivos de evasão são outros.
+- **Graduação, não educação básica:** idade, regras de avaliação e motivos de evasão podem ser outros.
 - **Evasão de curso:** a regra não separa desistência de troca de curso ou transferência, porque o código do aluno
   muda a cada vínculo. O sistema trata transferência como "fora do treino"; aqui ela conta como evasão.
 - **Renda:** só quem respondeu ao questionário no ingresso, com valores autodeclarados e alguns erros de digitação
