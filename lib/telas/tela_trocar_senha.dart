@@ -82,23 +82,54 @@ class _TelaTrocarSenhaState extends State<TelaTrocarSenha> {
 
   Widget _campo(
     String rotulo,
+    String dica,
     TextEditingController controlador,
     String? Function(String?) validar,
   ) {
-    return TextFormField(
-      controller: controlador,
-      obscureText: _ocultar,
-      enabled: !_salvando,
-      decoration: InputDecoration(
-        labelText: rotulo,
-        border: const OutlineInputBorder(),
-        suffixIcon: IconButton(
-          tooltip: _ocultar ? "Mostrar senha" : "Ocultar senha",
-          icon: Icon(_ocultar ? Icons.visibility : Icons.visibility_off),
-          onPressed: () => setState(() => _ocultar = !_ocultar),
+    OutlineInputBorder contorno(Color cor, {double largura = 1}) =>
+        OutlineInputBorder(
+          borderRadius: BorderRadius.circular(8),
+          borderSide: BorderSide(color: cor, width: largura),
+        );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          rotulo,
+          style: const TextStyle(
+            fontWeight: FontWeight.w500,
+            color: Color(0xFF374151),
+          ),
         ),
-      ),
-      validator: validar,
+        const SizedBox(height: 8),
+        TextFormField(
+          controller: controlador,
+          obscureText: _ocultar,
+          enabled: !_salvando,
+          decoration: InputDecoration(
+            hintText: dica,
+            hintStyle: TextStyle(color: Colors.grey[400]),
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 16,
+              vertical: 14,
+            ),
+            border: contorno(Colors.grey[300]!),
+            enabledBorder: contorno(Colors.grey[300]!),
+            focusedBorder: contorno(EstilosApp.primary),
+            errorBorder: contorno(Colors.red),
+            focusedErrorBorder: contorno(Colors.red, largura: 2),
+            suffixIcon: IconButton(
+              tooltip: _ocultar ? "Mostrar senha" : "Ocultar senha",
+              icon: Icon(
+                _ocultar ? Icons.visibility : Icons.visibility_off,
+                color: const Color(0xFF6B7280),
+              ),
+              onPressed: () => setState(() => _ocultar = !_ocultar),
+            ),
+          ),
+          validator: validar,
+        ),
+      ],
     );
   }
 
@@ -107,7 +138,7 @@ class _TelaTrocarSenhaState extends State<TelaTrocarSenha> {
     return PopScope(
       canPop: false, // no Android, o botão voltar não pula esta etapa
       child: Scaffold(
-        backgroundColor: const Color(0xFFEEF2FF),
+        backgroundColor: EstilosApp.destaqueSuave,
         body: Center(
           child: SingleChildScrollView(
             padding: const EdgeInsets.all(24),
@@ -118,30 +149,52 @@ class _TelaTrocarSenhaState extends State<TelaTrocarSenha> {
                 decoration: BoxDecoration(
                   color: Colors.white,
                   borderRadius: BorderRadius.circular(16),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withAlpha(13),
+                      blurRadius: 20,
+                      offset: const Offset(0, 10),
+                    ),
+                  ],
                 ),
                 child: Form(
                   key: _formulario,
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
+                      Container(
+                        width: 64,
+                        height: 64,
+                        decoration: const BoxDecoration(
+                          color: EstilosApp.primary,
+                          shape: BoxShape.circle,
+                        ),
+                        child: const Icon(
+                          Icons.lock_outline,
+                          color: Colors.white,
+                          size: 32,
+                        ),
+                      ),
+                      const SizedBox(height: 24),
                       const Text(
                         "Crie sua senha",
-                        textAlign: TextAlign.center,
                         style: TextStyle(
                           fontSize: 20,
                           fontWeight: FontWeight.bold,
-                          color: EstilosApp.textDark,
+                          color: Color(0xFF1F2937),
                         ),
                       ),
                       const SizedBox(height: 8),
                       const Text(
                         "Você entrou com uma senha provisória. Para continuar, crie uma senha que só você conheça.",
                         textAlign: TextAlign.center,
-                        style: TextStyle(color: Color(0xFF6B7280)),
+                        style: TextStyle(
+                          fontSize: 14,
+                          color: Color(0xFF6B7280),
+                        ),
                       ),
                       const SizedBox(height: 24),
-                      _campo("Nova senha", _senha, (v) {
+                      _campo("Nova senha", "••••••••", _senha, (v) {
                         final senha = v ?? '';
                         if (senha.length < 6) {
                           return "Use ao menos 6 caracteres";
@@ -151,19 +204,36 @@ class _TelaTrocarSenhaState extends State<TelaTrocarSenha> {
                         }
                         return null;
                       }),
-                      const SizedBox(height: 16),
+                      const SizedBox(height: 20),
                       _campo(
                         "Confirme a nova senha",
+                        "••••••••",
                         _confirmacao,
                         (v) => v == _senha.text
                             ? null
                             : "As senhas não são iguais",
                       ),
                       const SizedBox(height: 24),
-                      ElevatedButton(
-                        onPressed: _salvando ? null : _salvar,
-                        child: Text(
-                          _salvando ? "Salvando..." : "Salvar e entrar",
+                      SizedBox(
+                        width: double.infinity,
+                        height: 48,
+                        child: ElevatedButton(
+                          onPressed: _salvando ? null : _salvar,
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: EstilosApp.primary,
+                            foregroundColor: Colors.white,
+                            elevation: 0,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                          ),
+                          child: Text(
+                            _salvando ? "Salvando..." : "Salvar e entrar",
+                            style: const TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
                         ),
                       ),
                       const SizedBox(height: 8),
@@ -171,6 +241,9 @@ class _TelaTrocarSenhaState extends State<TelaTrocarSenha> {
                         onPressed: _salvando
                             ? null
                             : () => widget.sair(context),
+                        style: TextButton.styleFrom(
+                          foregroundColor: const Color(0xFF6B7280),
+                        ),
                         child: const Text("Sair"),
                       ),
                     ],

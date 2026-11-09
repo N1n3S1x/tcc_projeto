@@ -44,7 +44,7 @@ class _TelaProfessorState extends State<TelaProfessor> {
       case 2:
         return OcorrenciasView(professor: professorData);
       case 3:
-        return FrequenciaView(professor: professorData);
+        return TemaDoProjeto(child: FrequenciaView(professor: professorData));
       default:
         return const SizedBox.shrink();
     }
@@ -1350,11 +1350,13 @@ class _LancarAtividadesViewState extends State<LancarAtividadesView> {
           ),
 
           const SizedBox(height: 24),
-          AtividadesPublicadasView(
-            atividades: _atividadesPublicadas,
-            acoes: _professorService,
-            turmas: widget.professor.turmas,
-            disciplinas: widget.professor.disciplinas,
+          TemaDoProjeto(
+            child: AtividadesPublicadasView(
+              atividades: _atividadesPublicadas,
+              acoes: _professorService,
+              turmas: widget.professor.turmas,
+              disciplinas: widget.professor.disciplinas,
+            ),
           ),
         ],
       ),

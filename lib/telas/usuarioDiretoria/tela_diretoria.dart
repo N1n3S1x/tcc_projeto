@@ -437,11 +437,17 @@ class _TelaDiretoriaState extends State<TelaDiretoria> {
     if (secao == 'visao-geral' || secao == 'inicio') {
       return _buildVisaoGeralView();
     } else if (secao == 'alunos') {
-      return PainelRiscoAlunos(fonte: widget.bancoDados);
+      return TemaDoProjeto(
+        destaque: EstilosApp.destaqueDiretoria,
+        child: PainelRiscoAlunos(fonte: widget.bancoDados),
+      );
     } else if (secao == 'professores') {
       return _buildProfessoresView();
     } else if (secao == 'calendario') {
-      return CalendarioView(fonte: widget.bancoDados);
+      return TemaDoProjeto(
+        destaque: EstilosApp.destaqueDiretoria,
+        child: CalendarioView(fonte: widget.bancoDados),
+      );
     } else {
       return _buildFallbackView(secao);
     }

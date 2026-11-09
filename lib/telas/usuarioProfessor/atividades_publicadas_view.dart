@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:sistema_tcc_final/service/Model/professor/atividade.dart';
 import 'package:sistema_tcc_final/service/texto.dart';
 import 'package:sistema_tcc_final/telas/usuarioProfessor/entregas_atividade_view.dart';
+import 'package:sistema_tcc_final/utils/estilos_app.dart';
 
 // ============================================================================
 // ATIVIDADES PUBLICADAS PELO PROFESSOR (filtros de período, turma e disciplina)
@@ -9,7 +10,7 @@ import 'package:sistema_tcc_final/telas/usuarioProfessor/entregas_atividade_view
 // Recebe as atividades do próprio professor e filtra na tela: são poucas por
 // pessoa, então os filtros respondem na hora e não exigem índice no Firestore.
 
-const Color _corDestaque = Color(0xFF5546FF);
+const Color _corDestaque = EstilosApp.destaque;
 const int _passoDaLista = 20;
 const Color _corDoTextoDoFiltro = Color(0xFF0F172A);
 
@@ -213,8 +214,12 @@ class _AtividadesPublicadasViewState extends State<AtividadesPublicadasView> {
   void _verQuemFez(AtividadePublicada atividade) {
     Navigator.of(context).push(
       MaterialPageRoute(
-        builder: (_) =>
-            TelaEntregasAtividade(atividade: atividade, acoes: widget.acoes),
+        builder: (_) => TemaDoProjeto(
+          child: TelaEntregasAtividade(
+            atividade: atividade,
+            acoes: widget.acoes,
+          ),
+        ),
       ),
     );
   }

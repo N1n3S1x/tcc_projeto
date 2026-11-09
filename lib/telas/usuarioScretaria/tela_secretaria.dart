@@ -619,9 +619,9 @@ class _TelaSecretariaState extends State<TelaSecretaria> {
     if (widget.activeSection == 'matriculas') {
       conteudo = _buildMatriculasView();
     } else if (widget.activeSection == 'acesso-alunos') {
-      conteudo = AcessoAlunosView(fonte: _banco);
+      conteudo = TemaDoProjeto(child: AcessoAlunosView(fonte: _banco));
     } else if (widget.activeSection == 'professores') {
-      conteudo = ProfessoresView(fonte: _banco);
+      conteudo = TemaDoProjeto(child: ProfessoresView(fonte: _banco));
     } else {
       conteudo = const SizedBox.shrink();
     }

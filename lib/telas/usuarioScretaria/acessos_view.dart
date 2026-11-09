@@ -653,7 +653,7 @@ class _DialogoEmailState extends State<_DialogoEmail> {
                   validator: (v) =>
                       emailValido(v ?? '') ? null : "Informe um e-mail válido",
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: 12),
                 _CampoSenhaInicial(controlador: _senha),
               ],
             ),
@@ -1069,6 +1069,7 @@ class _DialogoProfessorState extends State<_DialogoProfessor> {
                         ? "Informe o nome do professor"
                         : null,
                   ),
+                  const SizedBox(height: 12),
                   TextFormField(
                     controller: _email,
                     keyboardType: TextInputType.emailAddress,
@@ -1080,6 +1081,7 @@ class _DialogoProfessorState extends State<_DialogoProfessor> {
                         ? null
                         : "Informe um e-mail válido",
                   ),
+                  const SizedBox(height: 12),
                   TextFormField(
                     controller: _telefone,
                     keyboardType: TextInputType.phone,
@@ -1087,7 +1089,7 @@ class _DialogoProfessorState extends State<_DialogoProfessor> {
                       labelText: "Telefone (opcional)",
                     ),
                   ),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: 12),
                   _CampoSenhaInicial(controlador: _senha),
                   const SizedBox(height: 16),
                 ],

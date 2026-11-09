@@ -334,7 +334,7 @@ class _PainelRiscoAlunosState extends State<PainelRiscoAlunos> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              DropdownButton<String>(
+              DropdownButtonFormField<String>(
                 value: selecionado,
                 isExpanded: true,
                 items: const [
@@ -442,48 +442,51 @@ class _PainelRiscoAlunosState extends State<PainelRiscoAlunos> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Wrap(
-          spacing: 12,
-          runSpacing: 12,
-          alignment: WrapAlignment.spaceBetween,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            const Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  "Alunos e risco de evasão",
-                  style: TextStyle(
-                    fontSize: 26,
-                    fontWeight: FontWeight.bold,
-                    color: EstilosApp.textDark,
-                  ),
-                ),
-                SizedBox(height: 4),
-                Text(
-                  "Ordenados pelo risco calculado pela IA. A decisão é sempre da equipe pedagógica.",
-                  style: TextStyle(color: EstilosApp.textDark),
-                ),
-              ],
-            ),
-            if (widget.usarApi)
-              Wrap(
-                spacing: 12,
-                runSpacing: 8,
+        SizedBox(
+          width: double.infinity,
+          child: Wrap(
+            spacing: 12,
+            runSpacing: 12,
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              const Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  OutlinedButton.icon(
-                    onPressed: _processando ? null : _recalcularTodos,
-                    icon: const Icon(Icons.refresh),
-                    label: const Text("Recalcular riscos"),
+                  Text(
+                    "Alunos e risco de evasão",
+                    style: TextStyle(
+                      fontSize: 26,
+                      fontWeight: FontWeight.bold,
+                      color: EstilosApp.textDark,
+                    ),
                   ),
-                  OutlinedButton.icon(
-                    onPressed: _processando ? null : _retreinarModelo,
-                    icon: const Icon(Icons.model_training),
-                    label: const Text("Atualizar modelo"),
+                  SizedBox(height: 4),
+                  Text(
+                    "Ordenados pelo risco calculado pela IA. A decisão é sempre da equipe pedagógica.",
+                    style: TextStyle(color: EstilosApp.textDark),
                   ),
                 ],
               ),
-          ],
+              if (widget.usarApi)
+                Wrap(
+                  spacing: 12,
+                  runSpacing: 8,
+                  children: [
+                    OutlinedButton.icon(
+                      onPressed: _processando ? null : _recalcularTodos,
+                      icon: const Icon(Icons.refresh),
+                      label: const Text("Recalcular riscos"),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: _processando ? null : _retreinarModelo,
+                      icon: const Icon(Icons.model_training),
+                      label: const Text("Atualizar modelo"),
+                    ),
+                  ],
+                ),
+            ],
+          ),
         ),
         if (_processando) ...[
           const SizedBox(height: 12),
@@ -587,18 +590,26 @@ class _PainelRiscoAlunosState extends State<PainelRiscoAlunos> {
             onChanged: _aoDigitarBusca,
           ),
         ),
-        DropdownButton<String>(
-          value: turmas.contains(turma) ? turma : 'Todas',
-          items: turmas
-              .map(
-                (t) => DropdownMenuItem(
-                  value: t,
-                  child: Text(t == 'Todas' ? 'Todas as turmas' : t),
-                ),
-              )
-              .toList(),
-          onChanged: (v) => _mudarFiltro(
-            _filtro.copiar(turma: () => v == null || v == 'Todas' ? null : v),
+        SizedBox(
+          width: 220,
+          child: DropdownButtonFormField<String>(
+            value: turmas.contains(turma) ? turma : 'Todas',
+            isExpanded: true,
+            decoration: const InputDecoration(
+              labelText: "Turma",
+              isDense: true,
+            ),
+            items: turmas
+                .map(
+                  (t) => DropdownMenuItem(
+                    value: t,
+                    child: Text(t == 'Todas' ? 'Todas as turmas' : t),
+                  ),
+                )
+                .toList(),
+            onChanged: (v) => _mudarFiltro(
+              _filtro.copiar(turma: () => v == null || v == 'Todas' ? null : v),
+            ),
           ),
         ),
         Row(

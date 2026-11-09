@@ -23,7 +23,7 @@ const _meses = [
   'Dezembro',
 ];
 const _diasDaSemana = ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'];
-const _corSelecao = Color(0xFF6366F1);
+const _corSelecao = EstilosApp.destaqueDiretoria;
 
 class CalendarioView extends StatefulWidget {
   final FonteEventos fonte;
@@ -153,36 +153,39 @@ class _CalendarioViewState extends State<CalendarioView> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Wrap(
-                spacing: 12,
-                runSpacing: 12,
-                alignment: WrapAlignment.spaceBetween,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  const Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        "Calendário Escolar",
-                        style: TextStyle(
-                          fontSize: 26,
-                          fontWeight: FontWeight.bold,
-                          color: EstilosApp.textDark,
+              SizedBox(
+                width: double.infinity,
+                child: Wrap(
+                  spacing: 12,
+                  runSpacing: 12,
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    const Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          "Calendário Escolar",
+                          style: TextStyle(
+                            fontSize: 26,
+                            fontWeight: FontWeight.bold,
+                            color: EstilosApp.textDark,
+                          ),
                         ),
-                      ),
-                      SizedBox(height: 4),
-                      Text(
-                        "Gerencie eventos e datas importantes",
-                        style: TextStyle(color: EstilosApp.textDark),
-                      ),
-                    ],
-                  ),
-                  ElevatedButton.icon(
-                    onPressed: _novoEvento,
-                    icon: const Icon(Icons.add),
-                    label: const Text("Novo evento"),
-                  ),
-                ],
+                        SizedBox(height: 4),
+                        Text(
+                          "Gerencie eventos e datas importantes",
+                          style: TextStyle(color: EstilosApp.textDark),
+                        ),
+                      ],
+                    ),
+                    ElevatedButton.icon(
+                      onPressed: _novoEvento,
+                      icon: const Icon(Icons.add),
+                      label: const Text("Novo evento"),
+                    ),
+                  ],
+                ),
               ),
               const SizedBox(height: 24),
               if (largo)
