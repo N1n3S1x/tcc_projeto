@@ -145,13 +145,15 @@ class ApiIA {
       _requisitar('POST', '/modelo/retreinar');
 
   // Contas de acesso. A resposta traz o link para a pessoa definir a própria senha.
+  // Com senha inicial não há link: ela é provisória e o app pede a troca no login.
   static Future<Map<String, dynamic>?> criarAcessoAluno(
     String alunoId,
-    String email,
-  ) => _requisitar(
+    String email, {
+    String? senha,
+  }) => _requisitar(
     'POST',
     '/contas/aluno/${_id(alunoId)}',
-    corpo: {'email': email},
+    corpo: {'email': email, 'senha_inicial': ?senha},
   );
 
   static Future<Map<String, dynamic>?> criarContaProfessor({
@@ -160,6 +162,7 @@ class ApiIA {
     required String telefone,
     required List<String> turmas,
     required List<String> disciplinas,
+    String? senha,
   }) => _requisitar(
     'POST',
     '/contas/professor',
@@ -169,7 +172,19 @@ class ApiIA {
       'telefone': telefone,
       'turmas': turmas,
       'disciplinas': disciplinas,
+      'senha_inicial': ?senha,
     },
+  );
+
+  /// Dá acesso a um professor que já está na lista.
+  static Future<Map<String, dynamic>?> criarAcessoProfessor(
+    String uid,
+    String email, {
+    String? senha,
+  }) => _requisitar(
+    'POST',
+    '/contas/professor/${_id(uid)}',
+    corpo: {'email': email, 'senha_inicial': ?senha},
   );
 
   static Future<Map<String, dynamic>?> novoLinkDeSenha(String uid) =>

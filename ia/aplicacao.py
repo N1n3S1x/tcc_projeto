@@ -89,8 +89,9 @@ class PedidoRecalculo(BaseModel):
     turma: str | None = None
 
 
-class PedidoAcessoAluno(BaseModel):
+class PedidoAcesso(BaseModel):
     email: str = Field(pattern=PADRAO_EMAIL, max_length=254)
+    senha_inicial: str | None = Field(default=None, min_length=6, max_length=128)
 
 
 class PedidoProfessor(BaseModel):
@@ -99,6 +100,7 @@ class PedidoProfessor(BaseModel):
     telefone: str = Field(default="", max_length=30)
     turmas: list[str] = Field(default_factory=list, max_length=50)
     disciplinas: list[str] = Field(default_factory=list, max_length=30)
+    senha_inicial: str | None = Field(default=None, min_length=6, max_length=128)
 
 
 def carregar_servico(repositorio, config: Configuracao) -> ServicoRisco:
@@ -363,8 +365,9 @@ def criar_app(
         }
 
     # ---------------- contas de acesso ----------------
-    # Sem senha nenhuma passando por aqui: a conta nasce sem senha e a própria
-    # pessoa define a dela pelo link, que a secretaria entrega.
+    # Padrão do sistema para dar acesso: sem senha inicial, a conta nasce sem senha
+    # e a pessoa define a dela pelo link; com senha inicial, ela é provisória e o
+    # app obriga a troca no primeiro login. A senha só é repassada ao Firebase.
     def exigir_contas():
         nonlocal contas
         exigir_repositorio()
@@ -379,45 +382,60 @@ def criar_app(
             log.exception("Falha ao gerar o link de senha")
             raise HTTPException(502, "A conta está pronta, mas o link não foi gerado. Peça um novo link.")
 
-    def criar_conta(gestor, email: str, nome: str, uid: str | None = None) -> str:
+    def criar_conta(gestor, email: str, nome: str, uid: str | None = None, senha: str | None = None) -> str:
         try:
-            return gestor.criar(email, nome, uid=uid)
+            return gestor.criar(email, nome, uid=uid, senha=senha)
         except EmailEmUso:
             raise HTTPException(409, "Já existe uma conta com este e-mail.")
         except ValueError as erro:
             raise HTTPException(422, f"Dados inválidos para criar a conta: {erro}")
 
+    def resposta_de_acesso(gestor, uid: str, email: str, nova: bool, senha: str | None) -> dict:
+        return {
+            "uid": uid,
+            "email": email,
+            "novaConta": nova,
+            "senhaProvisoria": senha is not None,
+            "link": None if senha is not None else gerar_link(gestor, email),
+        }
+
+    def dar_acesso(repo, gestor, uid: str, pedido: PedidoAcesso, nome: str, perfil: str, gravar) -> dict:
+        """Dá acesso a quem já está cadastrado. O UID da conta é o id do documento,
+        que é o que as telas e as regras esperam. Repetir o pedido só gera um novo link."""
+        email = pedido.email.strip().lower()
+        senha = pedido.senha_inicial
+        email_atual = gestor.obter_email(uid)
+        nova = email_atual is None
+        if not nova:
+            # O id do documento é escolhido por quem cadastra: sem esta conferência,
+            # um cadastro criado com o UID da direção daria acesso à conta dela
+            atual = repo.obter_perfil_usuario(uid)
+            if atual and pp.normalizar_perfil(atual) != perfil:
+                raise HTTPException(409, "Este identificador já pertence a uma conta com outro perfil.")
+            if (email_atual or "").lower() != email:
+                raise HTTPException(409, f"Esta pessoa já tem acesso com outro e-mail ({email_atual}).")
+            if senha is not None:
+                # Ninguém troca em silêncio a senha de uma conta que já está em uso
+                raise HTTPException(409, "Esta pessoa já tem conta. Deixe a senha em branco para gerar um link.")
+        if nova:
+            criar_conta(gestor, email, nome, uid=uid, senha=senha)
+        try:
+            gestor.definir_perfil(uid, perfil)
+            gravar(uid, nome, email, trocar_senha=senha is not None)
+        except Exception:
+            if nova:
+                gestor.remover(uid)
+            raise
+        return resposta_de_acesso(gestor, uid, email, nova, senha)
+
     @app.post("/contas/aluno/{aluno_id}")
-    def criar_acesso_aluno(aluno_id: str, pedido: PedidoAcessoAluno, usuario: Usuario = Depends(cadastro)):
-        """Dá acesso a um aluno já matriculado. O UID da conta é o id do documento
-        do aluno, que é o que a tela do aluno e as regras esperam. Repetir o pedido
-        só gera um novo link."""
+    def criar_acesso_aluno(aluno_id: str, pedido: PedidoAcesso, usuario: Usuario = Depends(cadastro)):
+        """Dá acesso a um aluno já matriculado."""
         repo, gestor = exigir_repositorio(), exigir_contas()
         doc = repo.obter_aluno(aluno_id)
         if doc is None:
             raise HTTPException(404, "Aluno não encontrado.")
-        email = pedido.email.strip().lower()
-        email_atual = gestor.obter_email(aluno_id)
-        nova = email_atual is None
-        if not nova:
-            # O id do documento é escolhido por quem matricula: sem esta conferência,
-            # um "aluno" criado com o UID da direção daria acesso à conta dela
-            perfil = repo.obter_perfil_usuario(aluno_id)
-            if perfil and pp.normalizar_perfil(perfil) != "aluno":
-                raise HTTPException(409, "Este identificador já pertence a uma conta da equipe.")
-            if (email_atual or "").lower() != email:
-                raise HTTPException(409, f"Este aluno já tem acesso com outro e-mail ({email_atual}).")
-        nome = doc.get("nome") or "Aluno"
-        if nova:
-            criar_conta(gestor, email, nome, uid=aluno_id)
-        try:
-            gestor.definir_perfil(aluno_id, "aluno")
-            repo.registrar_conta_aluno(aluno_id, nome, email)
-        except Exception:
-            if nova:
-                gestor.remover(aluno_id)
-            raise
-        return {"uid": aluno_id, "email": email, "novaConta": nova, "link": gerar_link(gestor, email)}
+        return dar_acesso(repo, gestor, aluno_id, pedido, doc.get("nome") or "Aluno", "aluno", repo.registrar_conta_aluno)
 
     @app.post("/contas/professor", status_code=201)
     def criar_conta_professor(pedido: PedidoProfessor, usuario: Usuario = Depends(cadastro)):
@@ -427,14 +445,26 @@ def criar_app(
         repo, gestor = exigir_repositorio(), exigir_contas()
         email = pedido.email.strip().lower()
         nome = pedido.nome.strip()
-        uid = criar_conta(gestor, email, nome)
+        senha = pedido.senha_inicial
+        uid = criar_conta(gestor, email, nome, senha=senha)
         try:
             gestor.definir_perfil(uid, "professor")
-            repo.registrar_conta_professor(uid, nome, email, pedido.telefone.strip(), pedido.turmas, pedido.disciplinas)
+            repo.registrar_conta_professor(
+                uid, nome, email, pedido.telefone.strip(), pedido.turmas, pedido.disciplinas, trocar_senha=senha is not None
+            )
         except Exception:
             gestor.remover(uid)
             raise
-        return {"uid": uid, "email": email, "novaConta": True, "link": gerar_link(gestor, email)}
+        return resposta_de_acesso(gestor, uid, email, True, senha)
+
+    @app.post("/contas/professor/{uid}")
+    def criar_acesso_professor(uid: str, pedido: PedidoAcesso, usuario: Usuario = Depends(cadastro)):
+        """Dá acesso a um professor que já está na lista, sem mexer nas turmas dele."""
+        repo, gestor = exigir_repositorio(), exigir_contas()
+        doc = repo.obter_professor(uid)
+        if doc is None:
+            raise HTTPException(404, "Professor não encontrado.")
+        return dar_acesso(repo, gestor, uid, pedido, doc.get("nome") or "Professor", "professor", repo.registrar_acesso_professor)
 
     @app.post("/contas/{uid}/link-senha")
     def novo_link_de_senha(uid: str, usuario: Usuario = Depends(cadastro)):

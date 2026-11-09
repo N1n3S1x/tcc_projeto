@@ -21,17 +21,19 @@ class ContasMemoria:
     def __init__(self, contas=None):
         self.contas = dict(contas or {})  # uid -> e-mail
         self.perfis = {}
+        self.senhas = {}
         self.proximo = 0
 
     def obter_email(self, uid):
         return self.contas.get(uid)
 
-    def criar(self, email, nome, uid=None):
+    def criar(self, email, nome, uid=None, senha=None):
         if email in self.contas.values():
             raise EmailEmUso(email)
         self.proximo += 1
         uid = uid or f"novo-{self.proximo}"
         self.contas[uid] = email
+        self.senhas[uid] = senha
         return uid
 
     def remover(self, uid):
@@ -50,6 +52,7 @@ class RepositorioMemoria:
         self.privados = {k: dict(v) for k, v in (privados or {}).items()}
         self.usuarios = dict(usuarios or {})
         self.professores: dict[str, dict] = {}
+        self.trocar_senha: set[str] = set()  # quem precisa trocar a senha no primeiro login
         self.falhar_registro = False
         self.historico: dict[str, list] = {}
         self.modelos: dict[str, dict] = {}
@@ -75,21 +78,38 @@ class RepositorioMemoria:
             if d.get("statusMatricula") in ("Evadido", "Concluído")
         ]
 
-    def registrar_conta_aluno(self, aluno_id, nome, email):
+    def _marcar_troca(self, uid, trocar_senha):
+        if trocar_senha:
+            self.trocar_senha.add(uid)
+
+    def registrar_conta_aluno(self, aluno_id, nome, email, trocar_senha=False):
         if self.falhar_registro:
             raise RuntimeError("Firestore indisponível")
+        self._marcar_troca(aluno_id, trocar_senha)
         self.usuarios[aluno_id] = "aluno"
         self.alunos[aluno_id]["temAcesso"] = True
         self.privados.setdefault(aluno_id, {})["email"] = email
 
-    def registrar_conta_professor(self, uid, nome, email, telefone, turmas, disciplinas):
+    def registrar_conta_professor(self, uid, nome, email, telefone, turmas, disciplinas, trocar_senha=False):
         if self.falhar_registro:
             raise RuntimeError("Firestore indisponível")
+        self._marcar_troca(uid, trocar_senha)
         self.usuarios[uid] = "professor"
         self.professores[uid] = {
             "nome": nome, "email": email, "telefone": telefone,
             "turmas": list(turmas), "disciplinas": list(disciplinas),
         }
+
+    def obter_professor(self, uid):
+        doc = self.professores.get(uid)
+        return dict(doc) if doc is not None else None
+
+    def registrar_acesso_professor(self, uid, nome, email, trocar_senha=False):
+        if self.falhar_registro:
+            raise RuntimeError("Firestore indisponível")
+        self._marcar_troca(uid, trocar_senha)
+        self.usuarios[uid] = "professor"
+        self.professores[uid]["email"] = email
 
     def gravar_resultados(self, itens):
         alterados = 0

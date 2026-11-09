@@ -4,18 +4,51 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sistema_tcc_final/service/sessao.dart';
 
-class _UsuarioFalso extends Fake implements User {}
+class _UsuarioFalso extends Fake implements User {
+  _UsuarioFalso({this.erroAoTrocar});
+
+  final Object? erroAoTrocar;
+  final List<String> senhas = [];
+
+  @override
+  String? get email => 'rui@escola.test';
+
+  @override
+  Future<void> updatePassword(String newPassword) async {
+    senhas.add(newPassword);
+    if (erroAoTrocar != null) throw erroAoTrocar!;
+  }
+}
+
+class _CredencialFalsa extends Fake implements UserCredential {}
 
 class _AuthFalso extends Fake implements FirebaseAuth {
-  _AuthFalso({this.logado = false, this.estado});
+  _AuthFalso({
+    this.logado = false,
+    this.estado,
+    this.usuario,
+    this.erroAoEntrar,
+  });
 
   bool logado;
+  final _UsuarioFalso? usuario;
+  final Object? erroAoEntrar;
   final Stream<User?>? estado;
   final List<String> chamadas = [];
   Object? erroAoSair;
 
   @override
-  User? get currentUser => logado ? _UsuarioFalso() : null;
+  User? get currentUser => logado ? (usuario ?? _UsuarioFalso()) : null;
+
+  @override
+  Future<UserCredential> signInWithEmailAndPassword({
+    required String email,
+    required String password,
+  }) async {
+    chamadas.add('entrar:$email:$password');
+    if (erroAoEntrar != null) throw erroAoEntrar!;
+    return _CredencialFalsa();
+  }
 
   @override
   Stream<User?> authStateChanges() =>
@@ -88,6 +121,58 @@ void main() {
     test('falha ao sair não impede o app de abrir', () async {
       final auth = _AuthFalso(logado: true)..erroAoSair = Exception('sem rede');
       await expectLater(limitarLoginAoAppAberto(auth, web: false), completes);
+    });
+  });
+
+  group('troca da senha provisória', () {
+    test('troca e entra com a senha nova, renovando a sessão', () async {
+      final usuario = _UsuarioFalso();
+      final auth = _AuthFalso(logado: true, usuario: usuario);
+      await aplicarNovaSenha(auth, 'senha-nova');
+      expect(usuario.senhas, ['senha-nova']);
+      expect(auth.chamadas, ['entrar:rui@escola.test:senha-nova']);
+    });
+
+    test(
+      'erro interno do Windows: vale o que o login com a senha nova disser',
+      () async {
+        final erro = FirebaseAuthException(code: 'unknown-error');
+        final trocou = _AuthFalso(
+          logado: true,
+          usuario: _UsuarioFalso(erroAoTrocar: erro),
+        );
+        await expectLater(aplicarNovaSenha(trocou, 'senha-nova'), completes);
+
+        final naoTrocou = _AuthFalso(
+          logado: true,
+          usuario: _UsuarioFalso(erroAoTrocar: erro),
+          erroAoEntrar: FirebaseAuthException(code: 'wrong-password'),
+        );
+        await expectLater(
+          aplicarNovaSenha(naoTrocou, 'senha-nova'),
+          throwsA(isA<FirebaseAuthException>()),
+        );
+      },
+    );
+
+    test('outros erros aparecem para o usuário, sem tentar entrar', () async {
+      final auth = _AuthFalso(
+        logado: true,
+        usuario: _UsuarioFalso(
+          erroAoTrocar: FirebaseAuthException(code: 'weak-password'),
+        ),
+      );
+      await expectLater(
+        aplicarNovaSenha(auth, 'senha-nova'),
+        throwsA(
+          isA<FirebaseAuthException>().having(
+            (e) => e.code,
+            'code',
+            'weak-password',
+          ),
+        ),
+      );
+      expect(auth.chamadas, isEmpty);
     });
   });
 

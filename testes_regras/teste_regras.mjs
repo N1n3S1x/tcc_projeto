@@ -257,6 +257,24 @@ describe("gestão", () => {
     await assertFails(updateDoc(doc(como("aluno1"), "professores/prof"), { turmas: [] }));
   });
 
+  test("troca de senha provisória: a própria pessoa limpa a marca, sem mudar o perfil", async () => {
+    await ambiente.withSecurityRulesDisabled(async (contexto) => {
+      await updateDoc(doc(contexto.firestore(), "DBSistemaTCC/prof"), { trocarSenha: true });
+    });
+    await assertSucceeds(updateDoc(doc(como("prof"), "DBSistemaTCC/prof"), { trocarSenha: false }));
+    await assertFails(updateDoc(doc(como("prof"), "DBSistemaTCC/prof"), { trocarSenha: false, perfil: "direcao" }));
+    await assertFails(updateDoc(doc(como("aluno1"), "DBSistemaTCC/prof"), { trocarSenha: false }));
+  });
+
+  test("tela de professores: gestão vê quem já tem conta", async () => {
+    const consulta = (db) => query(collection(db, "DBSistemaTCC"),
+      where("perfil", "in", ["professor", "Professor", "professora", "Professora"]));
+    await assertSucceeds(getDocs(consulta(como("sec"))));
+    await assertSucceeds(getDocs(consulta(como("sec", { perfil: "secretaria" }))));
+    await assertFails(getDocs(consulta(como("prof"))));
+    await assertFails(getDocs(consulta(como("aluno1"))));
+  });
+
   test("calendário: gestão cria e apaga, os demais não acessam", async () => {
     const db = como("sec");
     const evento = { titulo: "Reunião de pais", data: new Date(2026, 10, 20), criadoPorUid: "sec" };

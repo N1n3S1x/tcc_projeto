@@ -21,7 +21,7 @@
 pip install -r requirements-dev.txt     # requirements.txt tem só o necessário para a API
 python treinar_modelo.py                # avaliação + figuras + modelo de produção
 python validar_base_publica.py          # baixa a base da UCI na 1ª execução
-python validar_base_ufrn.py             # baixa cerca de 1 GB da UFRN na 1ª execução (fica em dados/publicos/, fora do git)
+python validar_base_ufrn.py             # baixa cerca de 1 GB da UFRN na 1ª execução (fica em dados/publicos/, fora do git); --producao avalia também o modelo no ar (só leitura)
 python -m unittest discover -s tests    # testes
 uvicorn api:app --reload                # API local; documentação em http://127.0.0.1:8000/docs
 ```
@@ -44,6 +44,7 @@ fora do git). Para testar sem login: `EXIGIR_AUTENTICACAO=false uvicorn api:app 
 | `POST /modelo/retreinar` | direção | re-treino completo; só publica se recall e F1 ≥ 70% |
 | `POST /contas/aluno/{id}` | direção, secretaria | dá acesso a um aluno matriculado (UID da conta = id do documento) e devolve o link de senha |
 | `POST /contas/professor` | direção, secretaria | cria a conta e o cadastro do professor e devolve o link de senha |
+| `POST /contas/professor/{uid}` | direção, secretaria | dá acesso a um professor que já está na lista, sem mexer nas turmas (UID da conta = id do documento) |
 | `POST /contas/{uid}/link-senha` | direção, secretaria | novo link, só para contas de aluno e professor |
 
 Todas as rotas que calculam risco gravam só o que mudou, em lotes, registram no histórico só as mudanças de
@@ -52,7 +53,9 @@ A API lê dos alunos apenas os campos de que precisa: da subcoleção `privado` 
 fora). A renda não entra nos textos gravados no documento do aluno, que os professores leem, e a resposta de
 `POST /alunos/{id}/risco` para professor não traz a entrada do cálculo.
 
-A API nunca recebe nem guarda senhas. E-mail já cadastrado é recusado em vez de reaproveitado: qualquer pessoa pode
+A API não guarda senhas. Quem dá o acesso escolhe entre gerar um link, para a pessoa definir a própria senha, e digitar
+uma senha inicial (só na criação da conta), que é repassada ao Firebase e fica marcada como provisória: o app obriga a
+troca no primeiro login. E-mail já cadastrado é recusado em vez de reaproveitado: qualquer pessoa pode
 criar uma conta no Firebase com o e-mail de outra, e ela herdaria o perfil de professor.
 
 O modelo publicado fica no Firestore (`modelos_ia/atual`, com backup em `modelos_ia/anterior`), porque o disco do

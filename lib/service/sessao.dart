@@ -3,6 +3,7 @@
 
 import 'dart:async';
 
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 
@@ -33,4 +34,38 @@ Future<void> limitarLoginAoAppAberto(
   } catch (erro) {
     if (kDebugMode) print('Não foi possível limpar a sessão anterior: $erro');
   }
+}
+
+/// A API marca `trocarSenha` em DBSistemaTCC quando a conta nasce com uma senha
+/// provisória digitada pela secretaria.
+bool precisaTrocarSenha(Map<String, dynamic> dadosDoUsuario) =>
+    dadosDoUsuario['trocarSenha'] == true;
+
+/// Troca a senha da conta logada. Entrar com a senha nova confirma que ela valeu e
+/// renova a sessão: se a senha não tiver mudado, o login falha e o erro aparece.
+Future<void> aplicarNovaSenha(FirebaseAuth auth, String novaSenha) async {
+  final usuario = auth.currentUser!;
+  final email = usuario.email!;
+  try {
+    await usuario.updatePassword(novaSenha);
+  } on FirebaseAuthException catch (erro) {
+    // No Windows a senha muda e, mesmo assim, o plugin pode devolver este erro
+    if (erro.code != 'unknown-error') rethrow;
+  }
+  await auth.signInWithEmailAndPassword(email: email, password: novaSenha);
+}
+
+/// A marca só sai depois da troca: se a segunda etapa falhar, o pior caso é pedir
+/// a troca de novo.
+Future<void> trocarSenhaProvisoria(
+  String novaSenha, {
+  FirebaseAuth? auth,
+  FirebaseFirestore? banco,
+}) async {
+  final conta = auth ?? FirebaseAuth.instance;
+  await aplicarNovaSenha(conta, novaSenha);
+  await (banco ?? FirebaseFirestore.instance)
+      .collection('DBSistemaTCC')
+      .doc(conta.currentUser!.uid)
+      .update({'trocarSenha': false});
 }

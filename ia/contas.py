@@ -22,9 +22,9 @@ class ContasFirebase:
         except self._auth.UserNotFoundError:
             return None
 
-    def criar(self, email: str, nome: str, uid: str | None = None) -> str:
+    def criar(self, email: str, nome: str, uid: str | None = None, senha: str | None = None) -> str:
         try:
-            return self._auth.create_user(uid=uid, email=email, display_name=nome).uid
+            return self._auth.create_user(uid=uid, email=email, display_name=nome, password=senha).uid
         except self._auth.EmailAlreadyExistsError as erro:
             raise EmailEmUso(email) from erro
 

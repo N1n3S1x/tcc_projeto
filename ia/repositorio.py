@@ -123,23 +123,24 @@ class RepositorioFirestore:
         self._alunos().document(aluno_id).update({"desfechoAprendido": {**info, "em": self._carimbo}})
 
     # ---------------- contas de acesso ----------------
-    def _perfil_de_acesso(self, lote, uid: str, nome: str, email: str, perfil: str) -> None:
-        lote.set(
-            self.db.collection(COLECAO_USUARIOS).document(uid),
-            {"nome": nome, "email": email, "perfil": perfil, "criadoEm": self._carimbo},
-            merge=True,
-        )
+    def _perfil_de_acesso(self, lote, uid: str, nome: str, email: str, perfil: str, trocar_senha: bool) -> None:
+        dados = {"nome": nome, "email": email, "perfil": perfil, "criadoEm": self._carimbo}
+        if trocar_senha:  # senha provisória: o app obriga a troca no primeiro login
+            dados["trocarSenha"] = True
+        lote.set(self.db.collection(COLECAO_USUARIOS).document(uid), dados, merge=True)
 
-    def registrar_conta_aluno(self, aluno_id: str, nome: str, email: str) -> None:
+    def registrar_conta_aluno(self, aluno_id: str, nome: str, email: str, trocar_senha: bool = False) -> None:
         lote = self.db.batch()
-        self._perfil_de_acesso(lote, aluno_id, nome, email, "aluno")
+        self._perfil_de_acesso(lote, aluno_id, nome, email, "aluno", trocar_senha)
         lote.update(self._alunos().document(aluno_id), {"temAcesso": True})
         lote.set(self._privado(aluno_id), {"email": email}, merge=True)
         lote.commit()
 
-    def registrar_conta_professor(self, uid: str, nome: str, email: str, telefone: str, turmas, disciplinas) -> None:
+    def registrar_conta_professor(
+        self, uid: str, nome: str, email: str, telefone: str, turmas, disciplinas, trocar_senha: bool = False
+    ) -> None:
         lote = self.db.batch()
-        self._perfil_de_acesso(lote, uid, nome, email, "professor")
+        self._perfil_de_acesso(lote, uid, nome, email, "professor", trocar_senha)
         lote.set(
             self.db.collection(COLECAO_PROFESSORES).document(uid),
             {
@@ -151,6 +152,17 @@ class RepositorioFirestore:
                 "disciplinas": list(disciplinas),
             },
         )
+        lote.commit()
+
+    def obter_professor(self, uid: str) -> dict | None:
+        snap = self.db.collection(COLECAO_PROFESSORES).document(uid).get(field_paths=["nome", "email"])
+        return (snap.to_dict() or {}) if snap.exists else None
+
+    def registrar_acesso_professor(self, uid: str, nome: str, email: str, trocar_senha: bool = False) -> None:
+        """Conta para um professor já cadastrado: turmas e disciplinas continuam as mesmas."""
+        lote = self.db.batch()
+        self._perfil_de_acesso(lote, uid, nome, email, "professor", trocar_senha)
+        lote.update(self.db.collection(COLECAO_PROFESSORES).document(uid), {"email": email})
         lote.commit()
 
     # ---------------- resumo por turma (painel da diretoria) ----------------

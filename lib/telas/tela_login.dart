@@ -3,6 +3,8 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:sistema_tcc_final/service/perfis.dart';
+import 'package:sistema_tcc_final/service/sessao.dart';
+import 'package:sistema_tcc_final/telas/tela_trocar_senha.dart';
 import 'package:sistema_tcc_final/telas/usuarioAluno/tela_aluno.dart';
 import 'package:sistema_tcc_final/telas/usuarioDiretoria/tela_diretoria.dart';
 import 'package:sistema_tcc_final/telas/usuarioProfessor/tela_Professor.dart';
@@ -444,26 +446,19 @@ class _TelaLoginState extends State<TelaLogin> {
           "6. Perfil encontrado: $tipoPerfil. Redirecionando...",
         ); // <--- AQUI
 
-        if (tipoPerfil == 'aluno') {
-          NavegadorTelas().navegarSemRetorno(context, const TelaAlunoNotas());
-        } else if (tipoPerfil == 'coordenacao') {
-          NavegadorTelas().navegarSemRetorno(
-            context,
-            const TelaDiretoriaPrincipal(),
-          );
-        } else if (tipoPerfil == 'professor') {
-          NavegadorTelas().navegarSemRetorno(context, const TelaProfessor());
-        } else if (tipoPerfil == 'direcao') {
-          NavegadorTelas().navegarSemRetorno(
-            context,
-            const TelaDiretoriaPrincipal(),
-          );
-        } else if (tipoPerfil == 'secretaria') {
-          NavegadorTelas().navegarSemRetorno(
-            context,
-            TelaSecretariaPrincipal(),
-          );
-        }
+        final Widget destino = switch (tipoPerfil) {
+          'coordenacao' || 'direcao' => const TelaDiretoriaPrincipal(),
+          'professor' => const TelaProfessor(),
+          'secretaria' => TelaSecretariaPrincipal(),
+          _ => const TelaAlunoNotas(),
+        };
+        // Com senha provisória, a pessoa só chega ao sistema depois de criar a dela
+        NavegadorTelas().navegarSemRetorno(
+          context,
+          precisaTrocarSenha(userData)
+              ? TelaTrocarSenha(senhaProvisoria: senha, telaSeguinte: destino)
+              : destino,
+        );
       } else {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Perfil não encontrado no banco.')),

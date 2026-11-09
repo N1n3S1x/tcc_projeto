@@ -471,8 +471,30 @@ class BancoDados implements FonteAlunos, FonteProfessores, FonteEventos {
 
   @override
   Future<List<Professor>> listarProfessores() async {
-    final snap = await _db.collection(colecaoProfessores).get();
-    return snap.docs.map((d) => Professor.fromMap(d.data(), d.id)).toList()
+    // Quem tem perfil em DBSistemaTCC já tem conta (o campo tem variações antigas)
+    final resultados = await Future.wait([
+      _db.collection(colecaoProfessores).get(),
+      _db
+          .collection(colecaoGeral)
+          .where(
+            'perfil',
+            whereIn: const [
+              perfilProfessor,
+              'Professor',
+              'professora',
+              'Professora',
+            ],
+          )
+          .get(),
+    ]);
+    final comConta = {for (final d in resultados[1].docs) d.id};
+    return resultados[0].docs
+        .map(
+          (d) =>
+              Professor.fromMap(d.data(), d.id)
+                ..temAcesso = comConta.contains(d.id),
+        )
+        .toList()
       ..sort((a, b) => '${a.nome}'.compareTo('${b.nome}'));
   }
 

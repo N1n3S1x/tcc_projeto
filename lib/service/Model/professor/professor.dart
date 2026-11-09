@@ -4,6 +4,7 @@ class Professor extends Funcionario {
   List<String> disciplinas;
   List<String> turmas;
   Map<String, List<String>> horariosPorTurma;
+  bool temAcesso; // já tem conta para entrar no app (preenchido na listagem)
 
   Professor({
     required super.idAuth,
@@ -15,6 +16,7 @@ class Professor extends Funcionario {
     List<String>? disciplinas,
     List<String>? turmas,
     Map<String, List<String>>? horariosPorTurma,
+    this.temAcesso = false,
   }) : disciplinas = disciplinas ?? [],
        turmas = turmas ?? [],
        horariosPorTurma = horariosPorTurma ?? {},

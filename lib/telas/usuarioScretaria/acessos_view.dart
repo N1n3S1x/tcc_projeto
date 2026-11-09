@@ -13,8 +13,9 @@ import 'package:sistema_tcc_final/utils/estilos_app.dart';
 // CONTAS DE ACESSO (secretaria)
 // ============================================================================
 // A conta é criada pela API (só o Admin SDK cria conta sem encerrar a sessão de
-// quem está logado). Nenhuma senha passa pelo app: a pessoa define a dela com o
-// link que a secretaria entrega.
+// quem está logado). Padrão do sistema para dar acesso: sem senha inicial, a pessoa
+// define a dela com o link que a secretaria entrega; com senha inicial, ela é
+// provisória e o app obriga a troca no primeiro login.
 
 bool emailValido(String texto) =>
     RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(texto.trim());
@@ -22,27 +23,33 @@ bool emailValido(String texto) =>
 class AcessoGerado {
   final String uid;
   final String email;
-  final String link;
+  final String? link; // null: a conta nasceu com senha provisória
 
-  const AcessoGerado({
-    required this.uid,
-    required this.email,
-    required this.link,
-  });
+  const AcessoGerado({required this.uid, required this.email, this.link});
 
   static AcessoGerado? daResposta(Map<String, dynamic>? dados) => dados == null
       ? null
       : AcessoGerado(
           uid: '${dados['uid']}',
           email: '${dados['email']}',
-          link: '${dados['link']}',
+          link: dados['link'] as String?,
         );
 }
 
 abstract class ServicoContas {
   String? get ultimoErro;
 
-  Future<AcessoGerado?> criarAcessoAluno(String alunoId, String email);
+  Future<AcessoGerado?> criarAcessoAluno(
+    String alunoId,
+    String email, {
+    String? senha,
+  });
+
+  Future<AcessoGerado?> criarAcessoProfessor(
+    String uid,
+    String email, {
+    String? senha,
+  });
 
   Future<AcessoGerado?> criarProfessor({
     required String nome,
@@ -50,6 +57,7 @@ abstract class ServicoContas {
     required String telefone,
     required List<String> turmas,
     required List<String> disciplinas,
+    String? senha,
   });
 
   Future<AcessoGerado?> novoLink(String uid);
@@ -62,8 +70,22 @@ class ContasViaApi implements ServicoContas {
   String? get ultimoErro => ApiIA.ultimoErro;
 
   @override
-  Future<AcessoGerado?> criarAcessoAluno(String alunoId, String email) async =>
-      AcessoGerado.daResposta(await ApiIA.criarAcessoAluno(alunoId, email));
+  Future<AcessoGerado?> criarAcessoAluno(
+    String alunoId,
+    String email, {
+    String? senha,
+  }) async => AcessoGerado.daResposta(
+    await ApiIA.criarAcessoAluno(alunoId, email, senha: senha),
+  );
+
+  @override
+  Future<AcessoGerado?> criarAcessoProfessor(
+    String uid,
+    String email, {
+    String? senha,
+  }) async => AcessoGerado.daResposta(
+    await ApiIA.criarAcessoProfessor(uid, email, senha: senha),
+  );
 
   @override
   Future<AcessoGerado?> criarProfessor({
@@ -72,6 +94,7 @@ class ContasViaApi implements ServicoContas {
     required String telefone,
     required List<String> turmas,
     required List<String> disciplinas,
+    String? senha,
   }) async => AcessoGerado.daResposta(
     await ApiIA.criarContaProfessor(
       nome: nome,
@@ -79,6 +102,7 @@ class ContasViaApi implements ServicoContas {
       telefone: telefone,
       turmas: turmas,
       disciplinas: disciplinas,
+      senha: senha,
     ),
   );
 
@@ -90,11 +114,33 @@ class ContasViaApi implements ServicoContas {
 // ---------------------------------------------------------------------------
 // Peças comuns
 // ---------------------------------------------------------------------------
-Future<void> _mostrarLink(
+Future<void> _mostrarAcesso(
   BuildContext context,
   String nome,
   AcessoGerado acesso,
 ) {
+  final link = acesso.link;
+  if (link == null) {
+    return showDialog<void>(
+      context: context,
+      builder: (contexto) => AlertDialog(
+        title: const Text("Acesso criado"),
+        content: SizedBox(
+          width: 480,
+          child: Text(
+            "$nome já pode entrar com o e-mail ${acesso.email} e a senha provisória que você "
+            "definiu. No primeiro acesso, o sistema vai pedir que a pessoa crie uma senha própria.",
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(contexto),
+            child: const Text("Fechar"),
+          ),
+        ],
+      ),
+    );
+  }
   return showDialog<void>(
     context: context,
     builder: (contexto) => AlertDialog(
@@ -119,7 +165,7 @@ Future<void> _mostrarLink(
                 borderRadius: BorderRadius.circular(8),
               ),
               child: SelectableText(
-                acesso.link,
+                link,
                 maxLines: 4,
                 style: const TextStyle(fontSize: 12),
               ),
@@ -138,7 +184,7 @@ Future<void> _mostrarLink(
           icon: const Icon(Icons.copy, size: 18),
           label: const Text("Copiar link"),
           onPressed: () async {
-            await Clipboard.setData(ClipboardData(text: acesso.link));
+            await Clipboard.setData(ClipboardData(text: link));
             if (contexto.mounted) Navigator.pop(contexto);
           },
         ),
@@ -214,6 +260,71 @@ class _CartaoLinha extends StatelessWidget {
           Wrap(spacing: 8, runSpacing: 8, children: acoes),
         ],
       ),
+    );
+  }
+}
+
+/// Senha inicial opcional: só existe na criação da conta.
+class _CampoSenhaInicial extends StatefulWidget {
+  final TextEditingController controlador;
+
+  const _CampoSenhaInicial({required this.controlador});
+
+  @override
+  State<_CampoSenhaInicial> createState() => _CampoSenhaInicialState();
+}
+
+class _CampoSenhaInicialState extends State<_CampoSenhaInicial> {
+  bool _ocultar = true;
+
+  @override
+  Widget build(BuildContext context) {
+    return TextFormField(
+      controller: widget.controlador,
+      obscureText: _ocultar,
+      decoration: InputDecoration(
+        labelText: "Senha inicial (opcional)",
+        helperText:
+            "Em branco: gera um link para a pessoa criar a senha. Preenchida: é provisória e será trocada no primeiro acesso.",
+        helperMaxLines: 3,
+        suffixIcon: IconButton(
+          tooltip: _ocultar ? "Mostrar senha" : "Ocultar senha",
+          icon: Icon(_ocultar ? Icons.visibility : Icons.visibility_off),
+          onPressed: () => setState(() => _ocultar = !_ocultar),
+        ),
+      ),
+      validator: (v) => (v ?? '').isNotEmpty && v!.length < 6
+          ? "Use ao menos 6 caracteres ou deixe em branco"
+          : null,
+    );
+  }
+}
+
+class _DadosAcesso {
+  final String email;
+  final String? senha;
+
+  const _DadosAcesso(this.email, this.senha);
+}
+
+class _SituacaoAcesso extends StatelessWidget {
+  final bool temAcesso;
+
+  const _SituacaoAcesso(this.temAcesso);
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(
+          temAcesso ? Icons.check_circle_outline : Icons.block,
+          size: 14,
+          color: temAcesso ? Colors.green : Colors.grey,
+        ),
+        const SizedBox(width: 4),
+        Text(temAcesso ? "Com acesso" : "Sem acesso", style: _estiloInfo),
+      ],
     );
   }
 }
@@ -321,7 +432,7 @@ class _AcessoAlunosViewState extends State<AcessoAlunosView> {
       );
       return;
     }
-    await _mostrarLink(context, aluno.getNomeCompleto, acesso);
+    await _mostrarAcesso(context, aluno.getNomeCompleto, acesso);
   }
 
   Future<void> _criarAcesso(Aluno aluno) async {
@@ -332,12 +443,25 @@ class _AcessoAlunosViewState extends State<AcessoAlunosView> {
       // Só serviria para sugerir o e-mail: segue com o campo vazio
     }
     if (!mounted) return;
-    final email = await showDialog<String>(
+    final dados = await showDialog<_DadosAcesso>(
       context: context,
-      builder: (_) => _DialogoEmail(aluno: aluno, inicial: privados?.email),
+      builder: (_) => _DialogoEmail(
+        titulo: "Acesso de ${aluno.getNomeCompleto}",
+        rotulo: "E-mail do aluno ou do responsável",
+        ajuda: "Será o login do aluno no app.",
+        acao: "Criar acesso",
+        inicial: privados?.email,
+      ),
     );
-    if (email == null) return;
-    await _gerar(aluno, () => widget.contas.criarAcessoAluno(aluno.id!, email));
+    if (dados == null) return;
+    await _gerar(
+      aluno,
+      () => widget.contas.criarAcessoAluno(
+        aluno.id!,
+        dados.email,
+        senha: dados.senha,
+      ),
+    );
   }
 
   @override
@@ -397,21 +521,7 @@ class _AcessoAlunosViewState extends State<AcessoAlunosView> {
           style: _estiloInfo,
         ),
         const SizedBox(height: 4),
-        Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              aluno.temAcesso ? Icons.check_circle_outline : Icons.block,
-              size: 14,
-              color: aluno.temAcesso ? Colors.green : Colors.grey,
-            ),
-            const SizedBox(width: 4),
-            Text(
-              aluno.temAcesso ? "Com acesso" : "Sem acesso",
-              style: _estiloInfo,
-            ),
-          ],
-        ),
+        _SituacaoAcesso(aluno.temAcesso),
       ],
       acoes: [
         if (_ocupado == aluno.id)
@@ -490,10 +600,19 @@ class _AcessoAlunosViewState extends State<AcessoAlunosView> {
 }
 
 class _DialogoEmail extends StatefulWidget {
-  final Aluno aluno;
+  final String titulo;
+  final String rotulo;
+  final String ajuda;
+  final String acao;
   final String? inicial;
 
-  const _DialogoEmail({required this.aluno, this.inicial});
+  const _DialogoEmail({
+    required this.titulo,
+    required this.rotulo,
+    required this.ajuda,
+    required this.acao,
+    this.inicial,
+  });
 
   @override
   State<_DialogoEmail> createState() => _DialogoEmailState();
@@ -502,31 +621,42 @@ class _DialogoEmail extends StatefulWidget {
 class _DialogoEmailState extends State<_DialogoEmail> {
   final _formulario = GlobalKey<FormState>();
   late final _email = TextEditingController(text: widget.inicial);
+  final _senha = TextEditingController();
 
   @override
   void dispose() {
     _email.dispose();
+    _senha.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: Text("Acesso de ${widget.aluno.getNomeCompleto}"),
+      title: Text(widget.titulo),
       content: SizedBox(
         width: 420,
-        child: Form(
-          key: _formulario,
-          child: TextFormField(
-            controller: _email,
-            autofocus: true,
-            keyboardType: TextInputType.emailAddress,
-            decoration: const InputDecoration(
-              labelText: "E-mail do aluno ou do responsável",
-              helperText: "Será o login do aluno no app.",
+        child: SingleChildScrollView(
+          child: Form(
+            key: _formulario,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextFormField(
+                  controller: _email,
+                  autofocus: true,
+                  keyboardType: TextInputType.emailAddress,
+                  decoration: InputDecoration(
+                    labelText: widget.rotulo,
+                    helperText: widget.ajuda,
+                  ),
+                  validator: (v) =>
+                      emailValido(v ?? '') ? null : "Informe um e-mail válido",
+                ),
+                const SizedBox(height: 8),
+                _CampoSenhaInicial(controlador: _senha),
+              ],
             ),
-            validator: (v) =>
-                emailValido(v ?? '') ? null : "Informe um e-mail válido",
           ),
         ),
       ),
@@ -538,9 +668,15 @@ class _DialogoEmailState extends State<_DialogoEmail> {
         ElevatedButton(
           onPressed: () {
             if (!_formulario.currentState!.validate()) return;
-            Navigator.pop(context, _email.text.trim());
+            Navigator.pop(
+              context,
+              _DadosAcesso(
+                _email.text.trim(),
+                _senha.text.isEmpty ? null : _senha.text,
+              ),
+            );
           },
-          child: const Text("Criar acesso"),
+          child: Text(widget.acao),
         ),
       ],
     );
@@ -610,6 +746,7 @@ class _ProfessoresViewState extends State<ProfessoresView> {
       telefone: dados.telefone,
       turmas: dados.turmas,
       disciplinas: dados.disciplinas,
+      senha: dados.senha,
     );
     if (!mounted) return;
     setState(() => _ocupado = false);
@@ -621,7 +758,7 @@ class _ProfessoresViewState extends State<ProfessoresView> {
       return;
     }
     await _carregar();
-    if (mounted) await _mostrarLink(context, dados.nome, acesso);
+    if (mounted) await _mostrarAcesso(context, dados.nome, acesso);
   }
 
   Future<void> _editar(Professor professor) async {
@@ -642,9 +779,35 @@ class _ProfessoresViewState extends State<ProfessoresView> {
     }
   }
 
-  Future<void> _novoLink(Professor professor) async {
+  Future<void> _gerarAcesso(Professor professor) async {
+    final dados = await showDialog<_DadosAcesso>(
+      context: context,
+      builder: (_) => _DialogoEmail(
+        titulo: "Acesso de ${professor.nome ?? "professor"}",
+        rotulo: "E-mail do professor",
+        ajuda: "Será o login do professor no app.",
+        acao: "Gerar acesso",
+        inicial: professor.email,
+      ),
+    );
+    if (dados == null || !mounted) return;
+    await _pedirLink(
+      professor,
+      () => widget.contas.criarAcessoProfessor(
+        professor.id!,
+        dados.email,
+        senha: dados.senha,
+      ),
+    );
+  }
+
+  /// A API pode estar acordando: a tela fica ocupada até a resposta chegar.
+  Future<void> _pedirLink(
+    Professor professor,
+    Future<AcessoGerado?> Function() pedido,
+  ) async {
     setState(() => _ocupado = true);
-    final acesso = await widget.contas.novoLink(professor.id!);
+    final acesso = await pedido();
     if (!mounted) return;
     setState(() => _ocupado = false);
     if (acesso == null) {
@@ -654,11 +817,16 @@ class _ProfessoresViewState extends State<ProfessoresView> {
       );
       return;
     }
-    await _mostrarLink(context, professor.nome ?? "o professor", acesso);
+    if (!professor.temAcesso) await _carregar();
+    if (mounted) {
+      await _mostrarAcesso(context, professor.nome ?? "o professor", acesso);
+    }
   }
 
   @override
   Widget build(BuildContext context) {
+    final aguardando = _professores.where((p) => !p.temAcesso).toList();
+    final comAcesso = _professores.where((p) => p.temAcesso).toList();
     return LayoutBuilder(
       builder: (context, restricoes) {
         final margem = restricoes.maxWidth < 600 ? 16.0 : 32.0;
@@ -712,8 +880,21 @@ class _ProfessoresViewState extends State<ProfessoresView> {
                   ),
                 ),
               )
-            else
-              for (final professor in _professores) _linha(professor),
+            else ...[
+              if (aguardando.isNotEmpty) ...[
+                _TituloSecao(
+                  "Aguardando acesso (${aguardando.length})",
+                  ajuda:
+                      "Cadastrados que ainda não têm conta para entrar no app.",
+                ),
+                for (final professor in aguardando) _linha(professor),
+                const SizedBox(height: 16),
+              ],
+              if (comAcesso.isNotEmpty) ...[
+                _TituloSecao("Com acesso (${comAcesso.length})"),
+                for (final professor in comAcesso) _linha(professor),
+              ],
+            ],
           ],
         );
       },
@@ -733,6 +914,8 @@ class _ProfessoresViewState extends State<ProfessoresView> {
           "Disciplinas: ${lista(professor.disciplinas)}",
           style: _estiloInfo,
         ),
+        const SizedBox(height: 4),
+        _SituacaoAcesso(professor.temAcesso),
       ],
       acoes: [
         OutlinedButton.icon(
@@ -740,12 +923,52 @@ class _ProfessoresViewState extends State<ProfessoresView> {
           icon: const Icon(Icons.edit_outlined, size: 18),
           label: const Text("Editar"),
         ),
-        OutlinedButton.icon(
-          onPressed: _ocupado ? null : () => _novoLink(professor),
-          icon: const Icon(Icons.link, size: 18),
-          label: const Text("Novo link"),
-        ),
+        if (professor.temAcesso)
+          OutlinedButton.icon(
+            onPressed: _ocupado
+                ? null
+                : () => _pedirLink(
+                    professor,
+                    () => widget.contas.novoLink(professor.id!),
+                  ),
+            icon: const Icon(Icons.link, size: 18),
+            label: const Text("Novo link"),
+          )
+        else
+          ElevatedButton.icon(
+            onPressed: _ocupado ? null : () => _gerarAcesso(professor),
+            icon: const Icon(Icons.vpn_key_outlined, size: 18),
+            label: const Text("Gerar acesso"),
+          ),
       ],
+    );
+  }
+}
+
+class _TituloSecao extends StatelessWidget {
+  final String titulo;
+  final String? ajuda;
+
+  const _TituloSecao(this.titulo, {this.ajuda});
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            titulo,
+            style: const TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.bold,
+              color: EstilosApp.textDark,
+            ),
+          ),
+          if (ajuda != null) Text(ajuda!, style: _estiloInfo),
+        ],
+      ),
     );
   }
 }
@@ -756,6 +979,7 @@ class _DadosProfessor {
   final String telefone;
   final List<String> turmas;
   final List<String> disciplinas;
+  final String? senha;
 
   const _DadosProfessor({
     required this.nome,
@@ -763,6 +987,7 @@ class _DadosProfessor {
     required this.telefone,
     required this.turmas,
     required this.disciplinas,
+    this.senha,
   });
 }
 
@@ -781,6 +1006,7 @@ class _DialogoProfessorState extends State<_DialogoProfessor> {
   final _nome = TextEditingController();
   final _email = TextEditingController();
   final _telefone = TextEditingController();
+  final _senha = TextEditingController();
   late final Set<String> _turmas = {...?widget.professor?.turmas};
   late final Set<String> _disciplinas = {...?widget.professor?.disciplinas};
 
@@ -789,6 +1015,7 @@ class _DialogoProfessorState extends State<_DialogoProfessor> {
     _nome.dispose();
     _email.dispose();
     _telefone.dispose();
+    _senha.dispose();
     super.dispose();
   }
 
@@ -860,6 +1087,8 @@ class _DialogoProfessorState extends State<_DialogoProfessor> {
                       labelText: "Telefone (opcional)",
                     ),
                   ),
+                  const SizedBox(height: 8),
+                  _CampoSenhaInicial(controlador: _senha),
                   const SizedBox(height: 16),
                 ],
                 _opcoes("Turmas", turmasDaEscola, _turmas),
@@ -886,6 +1115,7 @@ class _DialogoProfessorState extends State<_DialogoProfessor> {
                 telefone: _telefone.text.trim(),
                 turmas: _turmas.toList(),
                 disciplinas: _disciplinas.toList(),
+                senha: _senha.text.isEmpty ? null : _senha.text,
               ),
             );
           },

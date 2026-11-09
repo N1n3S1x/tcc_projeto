@@ -286,6 +286,137 @@ class TestContas(BaseAPI):
         self.assertEqual(resposta.status_code, 409)
         self.assertNotIn("invasor", self.contas.perfis)
 
+    def _professor_na_lista(self):
+        self.repo.professores["p9"] = {"nome": "Rui Prado", "email": "rui@escola.test",
+                                       "turmas": ["9º Ano A"], "disciplinas": ["Artes"]}
+
+    def _acesso_professor(self, uid="p9", email="rui@escola.test", token="t-sec"):
+        return self.cliente.post(f"/contas/professor/{uid}", json={"email": email}, headers=cabecalho(token))
+
+    def test_professor_ja_cadastrado_recebe_acesso(self):
+        self._professor_na_lista()
+        resposta = self._acesso_professor(email="Rui@Escola.test")
+        self.assertEqual(resposta.status_code, 200)
+        dados = resposta.json()
+        self.assertEqual((dados["uid"], dados["email"], dados["novaConta"]), ("p9", "rui@escola.test", True))
+        self.assertIn("redefinir", dados["link"])
+        self.assertEqual(self.contas.contas["p9"], "rui@escola.test")
+        self.assertEqual(self.contas.perfis["p9"], "professor")
+        self.assertEqual(self.repo.usuarios["p9"], "professor")
+        self.assertEqual(self.repo.professores["p9"]["turmas"], ["9º Ano A"])  # não perde o que já tinha
+
+    def test_acesso_de_professor_so_para_quem_cadastra(self):
+        self._professor_na_lista()
+        self.assertEqual(self.cliente.post("/contas/professor/p9", json={"email": "a@b.co"}).status_code, 401)
+        for token in ("t-prof", "t-aluno"):
+            self.assertEqual(self._acesso_professor(token=token).status_code, 403)
+        self.assertNotIn("p9", self.contas.contas)
+
+    def test_acesso_de_professor_repetido_so_gera_novo_link(self):
+        self._professor_na_lista()
+        self._acesso_professor()
+        segunda = self._acesso_professor()
+        self.assertEqual(segunda.status_code, 200)
+        self.assertFalse(segunda.json()["novaConta"])
+
+    def test_acesso_de_professor_recusa_outro_email_e_quem_nao_existe(self):
+        self._professor_na_lista()
+        self.assertEqual(self._acesso_professor(uid="zz").status_code, 404)
+        self.assertEqual(self._acesso_professor(email="sem-arroba").status_code, 422)
+        self._acesso_professor()
+        self.assertEqual(self._acesso_professor(email="outro@escola.test").status_code, 409)
+        self.assertEqual(self.contas.contas["p9"], "rui@escola.test")
+
+    def test_email_cadastrado_por_fora_nao_vira_acesso_de_professor(self):
+        # Alguém criou uma conta com o e-mail do professor e sabe a senha dela
+        self._professor_na_lista()
+        self.contas.contas["invasor"] = "rui@escola.test"
+        self.assertEqual(self._acesso_professor().status_code, 409)
+        self.assertNotIn("invasor", self.contas.perfis)
+        self.assertNotIn("p9", self.contas.contas)
+
+    def test_professor_criado_com_uid_da_direcao_nao_toma_a_conta(self):
+        self.repo.professores["u-dir"] = {"nome": "Falso"}
+        resposta = self._acesso_professor(uid="u-dir", email="dir@escola.test")
+        self.assertEqual(resposta.status_code, 409)
+        self.assertNotIn("u-dir", self.contas.perfis)
+        self.assertEqual(self.repo.usuarios["u-dir"], "Diretor")
+
+    def test_falha_ao_gravar_acesso_de_professor_nao_deixa_conta_orfa(self):
+        self._professor_na_lista()
+        self.repo.falhar_registro = True
+        cliente = TestClient(self.app, raise_server_exceptions=False)
+        resposta = cliente.post("/contas/professor/p9", json={"email": "rui@escola.test"}, headers=cabecalho("t-sec"))
+        self.assertEqual(resposta.status_code, 500)
+        self.assertNotIn("p9", self.contas.contas)
+
+    SENHA = "provisoria1"
+
+    def test_aluno_com_senha_inicial_entra_sem_link(self):
+        resposta = self.cliente.post(
+            "/contas/aluno/a1", json={"email": "ana@familia.test", "senha_inicial": self.SENHA}, headers=cabecalho("t-sec")
+        )
+        self.assertEqual(resposta.status_code, 200)
+        dados = resposta.json()
+        self.assertIsNone(dados["link"])
+        self.assertTrue(dados["senhaProvisoria"])
+        self.assertNotIn(self.SENHA, resposta.text)  # a senha não volta na resposta
+        self.assertEqual(self.contas.senhas["a1"], self.SENHA)
+        self.assertIn("a1", self.repo.trocar_senha)
+
+    def test_sem_senha_inicial_continua_com_link(self):
+        dados = self._acesso().json()
+        self.assertIn("redefinir", dados["link"])
+        self.assertFalse(dados["senhaProvisoria"])
+        self.assertIsNone(self.contas.senhas["a1"])
+        self.assertNotIn("a1", self.repo.trocar_senha)
+
+    def test_professor_ja_cadastrado_com_senha_inicial(self):
+        self._professor_na_lista()
+        resposta = self.cliente.post(
+            "/contas/professor/p9", json={"email": "rui@escola.test", "senha_inicial": self.SENHA}, headers=cabecalho("t-sec")
+        )
+        self.assertEqual(resposta.status_code, 200)
+        self.assertIsNone(resposta.json()["link"])
+        self.assertEqual(self.contas.senhas["p9"], self.SENHA)
+        self.assertIn("p9", self.repo.trocar_senha)
+        self.assertEqual(self.repo.professores["p9"]["turmas"], ["9º Ano A"])
+
+    def test_professor_novo_com_senha_inicial(self):
+        corpo = {**self.PROFESSOR, "senha_inicial": self.SENHA}
+        resposta = self.cliente.post("/contas/professor", json=corpo, headers=cabecalho("t-sec"))
+        self.assertEqual(resposta.status_code, 201)
+        uid = resposta.json()["uid"]
+        self.assertIsNone(resposta.json()["link"])
+        self.assertEqual(self.contas.senhas[uid], self.SENHA)
+        self.assertIn(uid, self.repo.trocar_senha)
+
+    def test_senha_curta_e_recusada(self):
+        resposta = self.cliente.post(
+            "/contas/aluno/a1", json={"email": "ana@familia.test", "senha_inicial": "12345"}, headers=cabecalho("t-sec")
+        )
+        self.assertEqual(resposta.status_code, 422)
+        self.assertNotIn("a1", self.contas.contas)
+
+    def test_senha_inicial_nao_troca_a_de_conta_existente(self):
+        self._acesso()
+        resposta = self.cliente.post(
+            "/contas/aluno/a1", json={"email": "ana@familia.test", "senha_inicial": self.SENHA}, headers=cabecalho("t-sec")
+        )
+        self.assertEqual(resposta.status_code, 409)
+        self.assertIn("em branco", resposta.json()["detail"])
+        self.assertIsNone(self.contas.senhas["a1"])
+        self.assertNotIn("a1", self.repo.trocar_senha)
+
+    def test_falha_ao_gravar_com_senha_nao_deixa_conta_orfa(self):
+        self.repo.falhar_registro = True
+        cliente = TestClient(self.app, raise_server_exceptions=False)
+        resposta = cliente.post(
+            "/contas/aluno/a1", json={"email": "ana@familia.test", "senha_inicial": self.SENHA}, headers=cabecalho("t-sec")
+        )
+        self.assertEqual(resposta.status_code, 500)
+        self.assertNotIn("a1", self.contas.contas)
+
     def test_link_de_senha_so_para_aluno_e_professor(self):
         self.assertEqual(self.cliente.post("/contas/u-prof/link-senha", headers=cabecalho("t-sec")).status_code, 200)
         self.assertEqual(self.cliente.post("/contas/u-dir/link-senha", headers=cabecalho("t-sec")).status_code, 403)

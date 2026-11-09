@@ -158,8 +158,10 @@ Nenhuma tela baixa a coleção inteira de alunos, então o tempo de resposta nã
 
 - Todo acesso exige login; cada perfil acessa só o que precisa (regras testadas em `testes_regras/`).
 - Ninguém altera o próprio perfil de acesso; perfis de equipe são definidos pela direção ou pelo Admin SDK.
-- Contas de aluno e professor são criadas pela secretaria ou pela direção, por meio da API. A conta nasce sem
-  senha e a pessoa define a dela por um link. O link só é gerado para contas de aluno e professor.
+- Contas de aluno e professor são criadas pela secretaria ou pela direção, por meio da API. Quem cria
+  a conta escolhe: gerar um link para a pessoa definir a própria senha ou digitar uma senha inicial provisória, que o
+  app obriga a trocar no primeiro login. Só contas novas aceitam senha inicial, e o link só é gerado para contas de
+  aluno e professor.
 - Dados de crianças e adolescentes (LGPD, art. 14): a renda é pedida em faixa e é opcional, e a tela do aluno
   não exibe o rótulo de risco (evita estigmatizar). CPF, nascimento, responsável, renda e contatos ficam em
   `alunos/{id}/privado/dados`, que só a gestão e o próprio aluno leem; os professores leem só o documento
