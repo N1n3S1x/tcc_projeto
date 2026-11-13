@@ -139,14 +139,10 @@ class ProfessorService implements AcoesAtividades {
         var dadosAluno = doc.data() as Map<String, dynamic>;
         DocumentSnapshot docDisciplina = notasDaDisciplina[i];
 
-        List<double> notasAtuais = [0.0, 0.0, 0.0, 0.0];
-
-        if (docDisciplina.exists) {
-          var dadosDisc = docDisciplina.data() as Map<String, dynamic>;
-          if (dadosDisc['notas'] != null) {
-            notasAtuais = List<double>.from(dadosDisc['notas']);
-          }
-        }
+        // Aceita nota gravada como inteiro (edição no console do Firebase): antes
+        // uma única nota assim esvaziava a lista da turma inteira
+        final dadosDisc = docDisciplina.data() as Map<String, dynamic>?;
+        final notasAtuais = notasDosBimestres(dadosDisc?['notas']);
 
         listaAlunos.add({
           'uid': doc.id,

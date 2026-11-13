@@ -98,6 +98,16 @@ void main() {
     });
   });
 
+  test('o campo antigo `notas` do documento principal é ignorado', () {
+    // As notas atuais ficam em alunos/{id}/disciplinas; esse campo ninguém atualiza
+    final aluno = Aluno.fromMap({
+      'nome': 'João Aluno',
+      'notas': [10.0, 10.0],
+    }, 'joao');
+    expect(aluno.mediaGeral, isNull);
+    expect(aluno.toMap().containsKey('notas'), isFalse);
+  });
+
   test('lê intervenções e acesso do documento', () {
     final aluno = Aluno.fromMap({
       'nome': 'Ana',

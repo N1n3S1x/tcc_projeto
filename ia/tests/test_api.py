@@ -115,6 +115,37 @@ class TestAPI(BaseAPI):
         self.assertIsNone(resposta["risco"])
         self.assertEqual(self.repo.alunos["a2"]["classificacaoRisco"], "Não calculado")
 
+    def _aluno_editado_no_console(self, notas):
+        """Média gravada 9,0, mas as notas foram trocadas direto no console do Firebase."""
+        self.repo.alunos["a7"] = {"nome": "João", "turma": "9º Ano A", "statusMatricula": "Ativo",
+                                  "frequencia": 40.0, "notaMediaGeral": 9.0, "faixaRenda": "baixa"}
+        self.repo.disciplinas["a7"] = notas
+        return self.cliente.post("/alunos/a7/risco", headers=cabecalho("t-sec")).json()
+
+    def test_nota_editada_no_console_atualiza_media_e_risco(self):
+        resposta = self._aluno_editado_no_console({"Matemática": [3, 2.5, 0.0, 0.0], "Português": [4, 3.5, 0.0, 0.0]})
+        self.assertEqual(resposta["entrada"]["notaMedia"], 3.25)
+        self.assertEqual(self.repo.alunos["a7"]["notaMediaGeral"], 3.25)
+        esperado = self.app.state.servico.avaliar(40.0, 3.25, "baixa").classificacao
+        self.assertEqual(self.repo.alunos["a7"]["classificacaoRisco"], esperado)
+        self.assertEqual(self.repo.resumos["9o-ano-a"]["media"], (3.0 + 3.25) / 2)  # a1 e a7
+        # Com a média em dia, o próximo recálculo não regrava nada
+        gravacoes = self.repo.gravacoes
+        self.assertFalse(self.cliente.post("/alunos/a7/risco", headers=cabecalho("t-sec")).json()["alterado"])
+        self.assertEqual(self.repo.gravacoes, gravacoes)
+
+    def test_notas_apagadas_no_console_apagam_a_media(self):
+        resposta = self._aluno_editado_no_console({"Matemática": [0.0, 0.0, 0.0, 0.0]})
+        self.assertIsNone(resposta["risco"])
+        self.assertIn("nota média", resposta["motivo"])
+        self.assertIsNone(self.repo.alunos["a7"]["notaMediaGeral"])
+
+    def test_nota_invalida_no_console_nao_vira_media(self):
+        resposta = self._aluno_editado_no_console({"Matemática": [85, 7.0, 0.0, 0.0]})
+        self.assertIsNone(resposta["risco"])
+        self.assertIn("fora da escala", resposta["motivo"])
+        self.assertEqual(self.repo.alunos["a7"]["notaMediaGeral"], 9.0)
+
     def test_aluno_inexistente(self):
         self.assertEqual(self.cliente.post("/alunos/zz/risco", headers=cabecalho("t-prof")).status_code, 404)
 

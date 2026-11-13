@@ -11,6 +11,7 @@ from __future__ import annotations
 import re
 import unicodedata
 from dataclasses import dataclass, field
+from decimal import ROUND_HALF_UP, Decimal
 
 import numpy as np
 
@@ -24,6 +25,11 @@ LIMITES_FAIXA_SM = (2, 5)
 FREQUENCIA_MINIMA_LDB = 75.0  # Lei 9.394/1996 (LDB), art. 24, VI
 MEDIA_APROVACAO = 7.0  # mesmos limites da classe Aluno do app
 MEDIA_RECUPERACAO = 5.0
+
+# O repositório junta aqui as notas de `alunos/{id}/disciplinas` (não é um campo
+# do Firestore). Assim a média geral sai sempre das notas lançadas, mesmo quando
+# alguém edita as notas direto no console do Firebase e `notaMediaGeral` fica velha.
+NOTAS_DAS_DISCIPLINAS = "_notasDisciplinas"
 
 STATUS_ATIVO = "ativo"
 # Só desfechos CONHECIDOS viram rótulo de treino. Aluno ativo ainda não tem
@@ -110,6 +116,30 @@ def normalizar_entrada(frequencia: float, nota_media: float, faixa_renda: str) -
     return np.array([frequencia / 100.0, nota_media / 10.0, FAIXAS_RENDA[faixa]])
 
 
+def media_das_notas(notas) -> float | None:
+    """Média geral a partir das notas de todas as disciplinas, com a regra do app
+    (`mediaDasNotasLancadas`): 0 ou vazio é bimestre sem nota e não entra.
+
+    Uma nota fora de 0 a 10, ou que não é número, só aparece quando o banco é
+    editado à mão: ela é recusada, em vez de entrar ou sumir da média em silêncio.
+    """
+    lancadas = []
+    for nota in notas:
+        if nota is None:
+            continue
+        if isinstance(nota, bool) or not isinstance(nota, (int, float)):
+            raise DadosInvalidos(f"Nota em formato inválido: {nota!r} (use um número de 0 a 10).")
+        if not 0.0 <= nota <= 10.0:
+            raise DadosInvalidos(f"Nota {nota} fora da escala de 0 a 10.")
+        if nota > 0:
+            lancadas.append(float(nota))
+    if not lancadas:
+        return None
+    # Arredonda como o app (toStringAsFixed do Dart sobe no empate; round() não)
+    media = sum(lancadas) / len(lancadas)
+    return float(Decimal(media).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
+
+
 def frequencia_de_contadores(aulas: int, faltas: int) -> float:
     """Frequência (%) a partir dos contadores de chamada gravados pelo app."""
     if aulas <= 0:
@@ -152,7 +182,8 @@ def extrair_indicadores(doc: dict) -> Indicadores:
 
     - Frequência: dos contadores de chamada (`aulasRegistradas`/`faltas`) quando
       existem; senão do campo `frequencia` (%) de registros antigos.
-    - Nota: `notaMediaGeral` (0 a 10), mantida pelo app ao lançar notas.
+    - Nota: média das notas por disciplina, quando o repositório as junta ao
+      documento; senão `notaMediaGeral` (cadastros antigos, sem disciplinas).
     - Renda: `faixaRenda`; registros antigos com `renda` em reais são convertidos.
       Renda não informada NÃO impede o cálculo (o serviço marginaliza a faixa).
     """
@@ -166,7 +197,8 @@ def extrair_indicadores(doc: dict) -> Indicadores:
     if ind.frequencia is None:
         ind.faltando.append("frequência")
 
-    ind.nota_media = _numero(doc.get("notaMediaGeral"))
+    notas = doc.get(NOTAS_DAS_DISCIPLINAS)
+    ind.nota_media = media_das_notas(notas) if notas is not None else _numero(doc.get("notaMediaGeral"))
     if ind.nota_media is None:
         ind.faltando.append("nota média")
 

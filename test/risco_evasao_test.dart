@@ -48,6 +48,14 @@ void main() {
       expect(mediaDasNotasLancadas([0.0, 0.0]), isNull);
     });
 
+    test('notas editadas no console: inteiro vale, lixo vira bimestre sem nota', () {
+      // O console grava 8 como inteiro; antes isso esvaziava a turma no Lançar Notas
+      expect(notasDosBimestres([8, 7.5]), [8.0, 7.5, 0.0, 0.0]);
+      expect(notasDosBimestres(['9', null, 6, 5.5, 4]), [0.0, 0.0, 6.0, 5.5]);
+      expect(notasDosBimestres(null), [0.0, 0.0, 0.0, 0.0]);
+      expect(notasDosBimestres(7), [0.0, 0.0, 0.0, 0.0]);
+    });
+
     test('nota digitada: só números de 0 a 10, com vírgula ou ponto', () {
       expect(lerNota('8,5'), 8.5);
       expect(lerNota(' 7.25 '), 7.25);

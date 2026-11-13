@@ -76,6 +76,31 @@ class TestExtracao(unittest.TestCase):
         with self.assertRaises(pp.DadosInvalidos):
             pp.extrair_indicadores({"frequencia": 150, "notaMediaGeral": 7})
 
+    def test_media_vem_das_notas_por_disciplina(self):
+        # notaMediaGeral velha: as notas foram editadas no console do Firebase
+        doc = {"frequencia": 90, "notaMediaGeral": 9.0, pp.NOTAS_DAS_DISCIPLINAS: [4, 5.5, 0.0, 0.0]}
+        self.assertEqual(pp.extrair_indicadores(doc).nota_media, 4.75)
+        sem_notas = pp.extrair_indicadores({**doc, pp.NOTAS_DAS_DISCIPLINAS: [0.0, 0.0]})
+        self.assertIn("nota média", sem_notas.faltando)
+
+
+class TestMediaDasNotas(unittest.TestCase):
+    def test_mesma_regra_do_app(self):
+        # 0 e vazio são bimestres sem nota; número inteiro (como o console grava) vale
+        self.assertEqual(pp.media_das_notas([8, 7.5, 0.0, None]), 7.75)
+        self.assertIsNone(pp.media_das_notas([0.0, 0.0]))
+        self.assertIsNone(pp.media_das_notas([]))
+
+    def test_arredonda_como_o_dart(self):
+        # toStringAsFixed(2) do Dart sobe no empate; round() do Python daria 7,12
+        self.assertEqual(pp.media_das_notas([7.125]), 7.13)
+        self.assertEqual(pp.media_das_notas([7, 8, 8]), 7.67)
+
+    def test_nota_editada_errada_no_console_e_recusada(self):
+        for nota in (85, -1, "8", True):
+            with self.assertRaises(pp.DadosInvalidos, msg=repr(nota)):
+                pp.media_das_notas([7.0, nota])
+
 
 class TestPerfis(unittest.TestCase):
     def test_variantes_gravadas_no_banco(self):

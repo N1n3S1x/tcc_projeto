@@ -75,6 +75,24 @@ CAMPOS_RESULTADO = ("riscoEvasao", "classificacaoRisco", "fatoresRisco", "perfil
 _AUSENTE = object()
 
 
+def media_a_gravar(doc: dict) -> tuple[bool, float | None]:
+    """(precisa gravar, média) para manter `notaMediaGeral` igual às notas por
+    disciplina. Ela fica velha quando as notas são editadas no console do
+    Firebase, e o painel, a ficha e o resumo das turmas leem esse campo."""
+    notas = doc.get(pp.NOTAS_DAS_DISCIPLINAS)
+    if notas is None:  # cadastro sem disciplinas: vale a média gravada
+        return False, None
+    try:
+        media = pp.media_das_notas(notas)
+    except pp.DadosInvalidos:  # a média gravada fica, e o motivo aparece no risco
+        return False, None
+    gravada = doc.get("notaMediaGeral")
+    if media is None:
+        return gravada is not None, None
+    em_dia = isinstance(gravada, (int, float)) and not isinstance(gravada, bool) and abs(gravada - media) < 1e-6
+    return not em_dia, media
+
+
 def preparar_gravacao(doc: dict, resultado: "ResultadoRisco", solicitado_por: str) -> tuple[dict | None, dict | None]:
     """Decide o que gravar para um aluno: (campos do aluno, entrada de histórico).
 
@@ -85,10 +103,14 @@ def preparar_gravacao(doc: dict, resultado: "ResultadoRisco", solicitado_por: st
     - Cadastros antigos sem `statusMatricula` passam a ter "Ativo": o Firestore
       ignora documentos sem o campo nas consultas filtradas por situação, e eles
       sumiam do painel e das contagens.
+    - Corrige `notaMediaGeral` quando ela não bate com as notas por disciplina.
     """
     novos = resultado.campos_aluno()
     mudou = any(doc.get(c, _AUSENTE) != novos[c] for c in CAMPOS_RESULTADO)
     campos = dict(novos) if mudou else {}
+    corrigir_media, media = media_a_gravar(doc)
+    if corrigir_media:
+        campos["notaMediaGeral"] = media
     busca = pp.normalizar_busca(doc.get("nome"))
     if busca and doc.get("nomeBusca") != busca:
         campos["nomeBusca"] = busca

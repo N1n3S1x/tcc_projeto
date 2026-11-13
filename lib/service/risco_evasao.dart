@@ -98,6 +98,18 @@ enum SituacaoDisciplina {
   }
 }
 
+/// Notas dos 4 bimestres como estão em `alunos/{id}/disciplinas/{disciplina}`.
+/// O console do Firebase grava nota redonda como inteiro (8 em vez de 8.0), e
+/// uma conversão direta para `double` falha no Windows e no Android. Valor que
+/// não é número conta como bimestre sem nota (0,0).
+List<double> notasDosBimestres(Object? valor) {
+  final lista = valor is List ? valor : const [];
+  return [
+    for (var i = 0; i < bimestresDoAno; i++)
+      i < lista.length && lista[i] is num ? (lista[i] as num).toDouble() : 0.0,
+  ];
+}
+
 /// Média geral considerando só as notas lançadas (0,0 = bimestre ainda sem nota).
 double? mediaDasNotasLancadas(Iterable<double> notas) {
   final lancadas = notas.where((n) => n > 0).toList();

@@ -64,12 +64,7 @@ class _TelaAlunoNotasState extends State<TelaAlunoNotas> {
             Map<String, dynamic> data = doc.data() as Map<String, dynamic>;
 
             String nome = data['nome'] ?? 'Desconhecida';
-            // Converte o array do Firebase para List<double>
-            List<dynamic> notasDinamicas =
-                data['notas'] ?? [0.0, 0.0, 0.0, 0.0];
-            List<double> notas = notasDinamicas
-                .map((n) => (n as num).toDouble())
-                .toList();
+            final notas = notasDosBimestres(data['notas']);
 
             // Só as notas lançadas contam: bimestre sem nota não é zero
             return SubjectGrade(

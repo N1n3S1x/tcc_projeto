@@ -93,8 +93,9 @@ class Aluno extends Usuario {
   // Getter Calculado: média das notas lançadas (0,0 = bimestre sem nota)
   double get media => mediaDasNotasLancadas(_notas) ?? 0.0;
 
-  /// Média usada nos painéis: a gravada no banco ou, se não houver, a calculada.
-  double? get mediaGeral => notaMediaGeral ?? mediaDasNotasLancadas(_notas);
+  /// Média usada nos painéis. Vem das notas por disciplina: o app a grava ao
+  /// lançar notas e a API a corrige ao recalcular o risco.
+  double? get mediaGeral => notaMediaGeral;
 
   // Getter Calculado: Verifica a situação do aluno
   String get situacao {
@@ -159,16 +160,16 @@ class Aluno extends Usuario {
 
   // Dados que o app pode gravar no documento principal, que os professores leem.
   // Os campos de risco não entram (só a API grava), nem os pessoais (dadosPrivados).
+  // As notas também não: ficam em alunos/{id}/disciplinas, uma por disciplina.
   Map<String, dynamic> toMap() {
     return {
       'matricula': _matricula,
       'nome': _nomeCompleto,
-      'notas': _notas,
       'faltas': _faltas,
       'aulasRegistradas': aulasRegistradas,
       'faltasJustificadas': faltasJustificadas,
       'frequencia': _frequencia,
-      'notaMediaGeral': notaMediaGeral ?? mediaDasNotasLancadas(_notas),
+      'notaMediaGeral': notaMediaGeral,
       'turma': turma,
       'statusMatricula': statusMatricula,
     };
@@ -205,12 +206,8 @@ class Aluno extends Usuario {
       renda: numero(map['renda']) ?? 0.0,
       notaMediaGeral: numero(map['notaMediaGeral']),
       faixaRenda: FaixaRenda.de(map['faixaRenda']?.toString())?.valor,
-      notas: map['notas'] is List
-          ? (map['notas'] as List)
-                .whereType<num>()
-                .map((n) => n.toDouble())
-                .toList()
-          : [],
+      // O campo `notas` do documento principal é antigo e ninguém o atualiza:
+      // ler daqui mostraria notas velhas (as atuais estão em `disciplinas`)
       faltas: faltas,
       aulasRegistradas: aulas,
       faltasJustificadas: inteiro(map['faltasJustificadas']),

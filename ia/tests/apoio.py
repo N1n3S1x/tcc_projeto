@@ -12,7 +12,7 @@ if str(PASTA_IA) not in sys.path:
 ARQUIVO_MODELO = PASTA_IA / "modelo" / "modelo_fuzzy_artmap.json"
 
 from contas import EmailEmUso  # noqa: E402
-from preprocessamento import slug  # noqa: E402
+from preprocessamento import NOTAS_DAS_DISCIPLINAS, slug  # noqa: E402
 
 
 class ContasMemoria:
@@ -47,9 +47,11 @@ class ContasMemoria:
 
 
 class RepositorioMemoria:
-    def __init__(self, alunos=None, usuarios=None, privados=None):
+    def __init__(self, alunos=None, usuarios=None, privados=None, disciplinas=None):
         self.alunos = {k: dict(v) for k, v in (alunos or {}).items()}
         self.privados = {k: dict(v) for k, v in (privados or {}).items()}
+        # aluno_id -> {disciplina: lista de notas}, como alunos/{id}/disciplinas
+        self.disciplinas = {k: dict(v) for k, v in (disciplinas or {}).items()}
         self.usuarios = dict(usuarios or {})
         self.professores: dict[str, dict] = {}
         self.trocar_senha: set[str] = set()  # quem precisa trocar a senha no primeiro login
@@ -61,7 +63,10 @@ class RepositorioMemoria:
 
     def _com_privados(self, aluno_id, doc):
         privados = self.privados.get(aluno_id, {})
-        return {**doc, **{c: privados[c] for c in ("faixaRenda", "renda") if c in privados}}
+        doc = {**doc, **{c: privados[c] for c in ("faixaRenda", "renda") if c in privados}}
+        if self.disciplinas.get(aluno_id):
+            doc[NOTAS_DAS_DISCIPLINAS] = [n for notas in self.disciplinas[aluno_id].values() for n in notas]
+        return doc
 
     def obter_aluno(self, aluno_id):
         doc = self.alunos.get(aluno_id)

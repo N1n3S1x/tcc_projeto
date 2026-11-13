@@ -8,9 +8,10 @@ import json
 import logging
 import os
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from preprocessamento import slug
+from preprocessamento import NOTAS_DAS_DISCIPLINAS, slug
 from servico_risco import CAMPOS_RESULTADO
 
 log = logging.getLogger("api_ia")
@@ -34,6 +35,8 @@ CAMPOS_LIDOS = [
 ]
 CAMPOS_PRIVADOS_LIDOS = ["faixaRenda", "renda"]
 LEITURAS_POR_LOTE = 300
+SUBCOLECAO_DISCIPLINAS = "disciplinas"
+LEITURAS_EM_PARALELO = 16
 
 
 def _agregar(consulta) -> dict:
@@ -67,12 +70,35 @@ class RepositorioFirestore:
                     privados[snap.reference.parent.parent.id] = snap.to_dict() or {}
         return [(i, {**doc, **privados.get(i, {})}) for i, doc in itens]
 
+    def _notas_do_aluno(self, aluno_id: str) -> list | None:
+        """Todas as notas de `alunos/{id}/disciplinas`; None se não há disciplinas."""
+        disciplinas = self._alunos().document(aluno_id).collection(SUBCOLECAO_DISCIPLINAS)
+        snaps = list(disciplinas.select(["notas"]).stream())
+        if not snaps:
+            return None
+        notas: list = []
+        for snap in snaps:
+            valor = (snap.to_dict() or {}).get("notas")
+            notas.extend(valor if isinstance(valor, list) else [] if valor is None else [valor])
+        return notas
+
+    def _com_notas(self, itens: list[tuple[str, dict]]) -> list[tuple[str, dict]]:
+        """Junta as notas por disciplina a cada aluno. A média geral é calculada a
+        partir delas, porque `notaMediaGeral` só é atualizada quando o professor
+        lança notas pelo app, e não quando alguém as edita no console."""
+        with ThreadPoolExecutor(LEITURAS_EM_PARALELO) as leitores:
+            notas = list(leitores.map(self._notas_do_aluno, [i for i, _ in itens]))
+        return [(i, doc if n is None else {**doc, NOTAS_DAS_DISCIPLINAS: n}) for (i, doc), n in zip(itens, notas)]
+
+    def _completar(self, itens: list[tuple[str, dict]]) -> list[tuple[str, dict]]:
+        return self._com_notas(self._com_privados(itens))
+
     # ---------------- leitura ----------------
     def obter_aluno(self, aluno_id: str) -> dict | None:
         snap = self._alunos().document(aluno_id).get(field_paths=CAMPOS_LIDOS)
         if not snap.exists:
             return None
-        return self._com_privados([(aluno_id, snap.to_dict() or {})])[0][1]
+        return self._completar([(aluno_id, snap.to_dict() or {})])[0][1]
 
     def listar_alunos(self, turma: str | None = None, ids: list[str] | None = None) -> list[tuple[str, dict]]:
         if ids:
@@ -82,13 +108,13 @@ class RepositorioFirestore:
             if turma:
                 consulta = consulta.where(filter=self._filtro("turma", "==", turma))
             snaps = consulta.stream()
-        return self._com_privados([(s.id, s.to_dict() or {}) for s in snaps if s.exists])
+        return self._completar([(s.id, s.to_dict() or {}) for s in snaps if s.exists])
 
     def listar_desfechos(self) -> list[tuple[str, dict]]:
         consulta = self._alunos().select(CAMPOS_LIDOS).where(
             filter=self._filtro("statusMatricula", "in", STATUS_COM_DESFECHO)
         )
-        return self._com_privados([(s.id, s.to_dict() or {}) for s in consulta.stream()])
+        return self._completar([(s.id, s.to_dict() or {}) for s in consulta.stream()])
 
     def obter_perfil_usuario(self, uid: str) -> str | None:
         snap = self.db.collection(COLECAO_USUARIOS).document(uid).get()
@@ -110,6 +136,8 @@ class RepositorioFirestore:
             if campos:
                 if any(c in campos for c in CAMPOS_RESULTADO):
                     campos = {**campos, "riscoAtualizadoEm": self._carimbo}
+                if "notaMediaGeral" in campos:  # mesmo carimbo que o app grava
+                    campos = {**campos, "notaAtualizadaEm": self._carimbo}
                 lote.update(ref, campos)
             if historico:
                 lote.set(ref.collection("historicoRisco").document(), {**historico, "em": self._carimbo})
