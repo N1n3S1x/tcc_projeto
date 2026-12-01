@@ -12,6 +12,7 @@
 | `gerar_dados_ficticios.py` | Gera a base sintética `dados/dados_alunos_tcc.csv` e calcula o teto teórico |
 | `treinar_modelo.py` | Avalia os modelos, gera `resultados/` e o modelo publicado `modelo/modelo_fuzzy_artmap.json` |
 | `validar_base_publica.py` | Avalia o método numa base pública com alunos reais (UCI) |
+| `vies_renda_sementes.py` | Erro por faixa de renda nas 5 sementes e efeito do limiar de alerta (`resultados/vies_renda_sementes.md`) |
 | `validar_base_ufrn.py` | Avalia o método com alunos reais brasileiros (dados abertos da UFRN), com frequência, nota e renda |
 | `criar_usuarios_teste.py` | Contas de teste, alunos de demonstração e sincronização de perfis (custom claims) |
 

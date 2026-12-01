@@ -62,16 +62,19 @@ class TestServicoComModeloPublicado(unittest.TestCase):
             self.assertNotIn("renda", textos, faixa)
             self.assertNotIn("salário", textos, faixa)
 
-    def test_concluinte_com_intervencao_nao_ensina_o_modelo(self):
+    def test_aluno_com_intervencao_nao_ensina_o_modelo(self):
         concluiu = {"statusMatricula": "Concluído", "frequencia": 60.0, "notaMediaGeral": 5.0, "faixaRenda": "baixa"}
-        caso, _ = ServicoRisco.caso_de_treino(concluiu)
-        self.assertEqual(caso[1], 0)
-        caso, motivo = ServicoRisco.caso_de_treino({**concluiu, "totalIntervencoes": 2})
-        self.assertIsNone(caso)
-        self.assertIn("intervenção", motivo)
-        # Evadiu mesmo com a intervenção: o desfecho é certo e continua no treino
-        caso, _ = ServicoRisco.caso_de_treino({**concluiu, "statusMatricula": "Evadido", "totalIntervencoes": 2})
-        self.assertEqual(caso[1], 1)
+        evadiu = {**concluiu, "statusMatricula": "Evadido"}
+        self.assertEqual(ServicoRisco.caso_de_treino(concluiu)[0][1], 0)
+        self.assertEqual(ServicoRisco.caso_de_treino(evadiu)[0][1], 1)
+        # Com intervenção, os DOIS desfechos ficam fora: excluir só quem concluiu
+        # deixaria no treino apenas os casos em que a intervenção não funcionou
+        for doc in (concluiu, evadiu):
+            caso, motivo = ServicoRisco.caso_de_treino({**doc, "totalIntervencoes": 2})
+            self.assertIsNone(caso, doc["statusMatricula"])
+            self.assertIn("intervenção", motivo)
+        # Zero intervenções não exclui ninguém
+        self.assertEqual(ServicoRisco.caso_de_treino({**evadiu, "totalIntervencoes": 0})[0][1], 1)
 
     def test_campos_gravados_no_firestore(self):
         campos = self.servico.avaliar(80, 6.0, "media").campos_aluno()

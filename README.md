@@ -37,8 +37,8 @@ flowchart LR
 Regras que evitam erros silenciosos:
 - Falta de dados ou falha da API resultam em **"Não calculado"**, nunca em "baixo risco".
 - Só desfechos conhecidos entram no treino: *Evadido* = 1, *Concluído* = 0. Aluno ativo e **transferido** ficam
-  de fora (transferência não é evasão). Quem **conclui com intervenção registrada** também fica de fora (ver
-  Limitações); quem evade mesmo com intervenção continua no treino.
+  de fora (transferência não é evasão). Quem tem **intervenção registrada** também fica de fora, tenha concluído
+  ou evadido (ver Limitações).
 - Os campos de risco são gravados **somente pela API**; as regras do Firestore impedem que o app os altere.
 
 ## O modelo
@@ -75,9 +75,10 @@ Relatórios completos e figuras: [`ia/resultados/`](ia/resultados/).
   ensino superior em Portugal e tem outras variáveis.
 - A renda como variável pode reforçar desigualdades: ela é coletada em faixa, é opcional e aparece como
   "contexto", não como causa. O erro do modelo deve ser acompanhado por faixa de renda.
-- Quando a escola intervém e o aluno permanece, o desfecho "não evadiu" ensinaria ao modelo que aquele perfil não
-  evade (efeito da própria intervenção). Por isso esses casos ficam fora do treino, o que só funciona se a escola
-  registrar as intervenções no app.
+- Quando a escola intervém, o desfecho pode ter sido mudado pela intervenção, e o modelo estima o risco *sem* a
+  ação da escola. Por isso alunos com intervenção registrada ficam fora do treino, qualquer que seja o desfecho:
+  excluir só quem permaneceu deixaria no treino apenas os casos em que a intervenção não funcionou, e o modelo
+  superestimaria o risco desse perfil. Isso só funciona se a escola registrar as intervenções no app.
 
 ## Estrutura
 

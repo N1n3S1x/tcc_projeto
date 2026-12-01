@@ -195,13 +195,24 @@ class TestAPI(BaseAPI):
         self.assertIn("intervenção", resposta["mensagem"])
         self.assertNotIn("atual", self.repo.modelos)
 
-    def test_retreino_ignora_concluinte_com_intervencao(self):
-        self.repo.alunos["a6"] = {"nome": "Gil", "turma": "8º Ano B", "statusMatricula": "Concluído", "frequencia": 60.0,
+    def test_evadido_com_intervencao_nao_e_aprendido(self):
+        self.repo.alunos["a7"] = {"nome": "Iara", "turma": "8º Ano B", "statusMatricula": "Evadido", "frequencia": 60.0,
                                   "notaMediaGeral": 5.0, "faixaRenda": "baixa", "totalIntervencoes": 1}
+        resposta = self.cliente.post("/alunos/a7/desfecho", headers=cabecalho("t-dir")).json()
+        self.assertFalse(resposta["aprendido"])
+        self.assertIn("intervenção", resposta["mensagem"])
+        self.assertNotIn("atual", self.repo.modelos)
+
+    def test_retreino_ignora_aluno_com_intervencao(self):
+        for aluno_id, status in (("a6", "Concluído"), ("a7", "Evadido")):
+            self.repo.alunos[aluno_id] = {"nome": "Gil", "turma": "8º Ano B", "statusMatricula": status,
+                                          "frequencia": 60.0, "notaMediaGeral": 5.0, "faixaRenda": "baixa",
+                                          "totalIntervencoes": 1}
         self.cliente.post("/modelo/retreinar", headers=cabecalho("t-dir"))
         self.app.state.thread_retreino.join(timeout=120)
         origem = self.app.state.retreino["origemDados"]
-        self.assertEqual((origem["casos_reais"], origem["casos_ignorados"]), (1, 1))
+        # Só o evadido sem intervenção (a3) entra; os dois com intervenção ficam fora
+        self.assertEqual((origem["casos_reais"], origem["casos_ignorados"]), (1, 2))
 
     def test_retreino_publica_modelo_aprovado(self):
         self.assertEqual(self.cliente.post("/modelo/retreinar", headers=cabecalho("t-sec")).status_code, 403)

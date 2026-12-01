@@ -1,5 +1,6 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:sistema_tcc_final/service/Model/aluno/aluno.dart';
 import 'package:sistema_tcc_final/service/risco_evasao.dart';
 import 'package:sistema_tcc_final/widgets/buttons/bortaoSair.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -254,6 +255,16 @@ class _TelaAlunoNotasState extends State<TelaAlunoNotas> {
       indicatorColor: corSituacao,
       onTap: () {},
     );
+
+    // Frequência: vem do documento do próprio aluno (contadores do diário)
+    Widget card4 = CartaoFrequencia(
+      dados: FirebaseFirestore.instance
+          .collection('alunos')
+          .doc(alunoIdLogado)
+          .snapshots()
+          .map((doc) => doc.data()),
+    );
+
     //Se for Celular
     if (isMobile) {
       return [
@@ -262,6 +273,8 @@ class _TelaAlunoNotasState extends State<TelaAlunoNotas> {
         card2,
         const SizedBox(height: 16),
         card3,
+        const SizedBox(height: 16),
+        card4,
       ];
     } else {
       return [
@@ -270,6 +283,8 @@ class _TelaAlunoNotasState extends State<TelaAlunoNotas> {
         Expanded(child: card2),
         const SizedBox(width: 16),
         Expanded(child: card3),
+        const SizedBox(width: 16),
+        Expanded(child: card4),
       ];
     }
   }
@@ -514,12 +529,16 @@ class OverviewCard extends StatelessWidget {
                     if (indicatorIcon != null)
                       Icon(indicatorIcon, color: indicatorColor, size: 16),
                     if (indicatorIcon != null) const SizedBox(width: 4),
-                    Text(
-                      indicator,
-                      style: TextStyle(
-                        fontSize: 14,
-                        color: indicatorColor,
-                        fontWeight: FontWeight.w500,
+                    // Flexible: com quatro cartões lado a lado o texto quebra
+                    // a linha em vez de estourar o cartão
+                    Flexible(
+                      child: Text(
+                        indicator,
+                        style: TextStyle(
+                          fontSize: 14,
+                          color: indicatorColor,
+                          fontWeight: FontWeight.w500,
+                        ),
                       ),
                     ),
                   ],
@@ -529,6 +548,65 @@ class OverviewCard extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Cartão "Frequência" do boletim: percentual de presença e faltas, em tempo
+/// real. Verde no mínimo da LDB (75%) ou acima; vermelho abaixo dele.
+class CartaoFrequencia extends StatelessWidget {
+  /// Dados do documento `alunos/{id}` (null se ele não existir).
+  final Stream<Map<String, dynamic>?> dados;
+
+  const CartaoFrequencia({super.key, required this.dados});
+
+  @override
+  Widget build(BuildContext context) {
+    return StreamBuilder<Map<String, dynamic>?>(
+      stream: dados,
+      builder: (context, snapshot) {
+        if (snapshot.hasError) {
+          return _cartao('—', 'Não foi possível carregar', Colors.grey, null);
+        }
+        if (!snapshot.hasData) {
+          return _cartao('—', 'Carregando...', Colors.grey, null);
+        }
+        final aluno = Aluno.fromMap(snapshot.data!, '');
+        final resumo = ResumoFrequencia(
+          percentual: aluno.getFrequencia,
+          faltas: aluno.getFaltas,
+          aulas: aluno.aulasRegistradas,
+        );
+        if (resumo.semRegistro) {
+          return _cartao(resumo.valor, resumo.detalhe, Colors.grey, null);
+        }
+        return resumo.abaixoDoMinimo
+            ? _cartao(
+                resumo.valor,
+                resumo.detalhe,
+                EstilosApp.primaryRed,
+                Icons.warning_amber_rounded,
+              )
+            : _cartao(
+                resumo.valor,
+                resumo.detalhe,
+                EstilosApp.primaryGreen,
+                Icons.check_circle_outline,
+              );
+      },
+    );
+  }
+
+  Widget _cartao(String valor, String detalhe, Color cor, IconData? icone) {
+    return OverviewCard(
+      title: 'Frequência',
+      value: valor,
+      icon: Icons.event_available,
+      iconColor: Colors.teal,
+      indicator: detalhe,
+      indicatorColor: cor,
+      indicatorIcon: icone,
+      onTap: () {},
     );
   }
 }

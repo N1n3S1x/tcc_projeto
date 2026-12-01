@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:sistema_tcc_final/api/api_ia.dart';
 import 'package:sistema_tcc_final/service/Model/aluno/aluno.dart';
 import 'package:sistema_tcc_final/service/consultas_alunos.dart';
+import 'package:sistema_tcc_final/service/perfis.dart';
 import 'package:sistema_tcc_final/service/risco_evasao.dart';
 import 'package:sistema_tcc_final/telas/usuarioDiretoria/ficha_aluno.dart';
 import 'package:sistema_tcc_final/utils/estilos_app.dart';
@@ -23,10 +24,14 @@ class PainelRiscoAlunos extends StatefulWidget {
   /// Consulta a API de IA (desligado nos testes de interface).
   final bool usarApi;
 
+  /// Perfil de quem está logado: "Atualizar modelo" só aparece para a direção.
+  final String? perfil;
+
   const PainelRiscoAlunos({
     super.key,
     required this.fonte,
     this.usarApi = true,
+    this.perfil,
   });
 
   @override
@@ -478,11 +483,12 @@ class _PainelRiscoAlunosState extends State<PainelRiscoAlunos> {
                       icon: const Icon(Icons.refresh),
                       label: const Text("Recalcular riscos"),
                     ),
-                    OutlinedButton.icon(
-                      onPressed: _processando ? null : _retreinarModelo,
-                      icon: const Icon(Icons.model_training),
-                      label: const Text("Atualizar modelo"),
-                    ),
+                    if (podeAtualizarModelo(widget.perfil))
+                      OutlinedButton.icon(
+                        onPressed: _processando ? null : _retreinarModelo,
+                        icon: const Icon(Icons.model_training),
+                        label: const Text("Atualizar modelo"),
+                      ),
                   ],
                 ),
             ],

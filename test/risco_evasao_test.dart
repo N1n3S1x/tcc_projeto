@@ -48,13 +48,16 @@ void main() {
       expect(mediaDasNotasLancadas([0.0, 0.0]), isNull);
     });
 
-    test('notas editadas no console: inteiro vale, lixo vira bimestre sem nota', () {
-      // O console grava 8 como inteiro; antes isso esvaziava a turma no Lançar Notas
-      expect(notasDosBimestres([8, 7.5]), [8.0, 7.5, 0.0, 0.0]);
-      expect(notasDosBimestres(['9', null, 6, 5.5, 4]), [0.0, 0.0, 6.0, 5.5]);
-      expect(notasDosBimestres(null), [0.0, 0.0, 0.0, 0.0]);
-      expect(notasDosBimestres(7), [0.0, 0.0, 0.0, 0.0]);
-    });
+    test(
+      'notas editadas no console: inteiro vale, lixo vira bimestre sem nota',
+      () {
+        // O console grava 8 como inteiro; antes isso esvaziava a turma no Lançar Notas
+        expect(notasDosBimestres([8, 7.5]), [8.0, 7.5, 0.0, 0.0]);
+        expect(notasDosBimestres(['9', null, 6, 5.5, 4]), [0.0, 0.0, 6.0, 5.5]);
+        expect(notasDosBimestres(null), [0.0, 0.0, 0.0, 0.0]);
+        expect(notasDosBimestres(7), [0.0, 0.0, 0.0, 0.0]);
+      },
+    );
 
     test('nota digitada: só números de 0 a 10, com vírgula ou ponto', () {
       expect(lerNota('8,5'), 8.5);
@@ -159,6 +162,14 @@ void main() {
       expect(perfilCanonico('Coordenação'), perfilCoordenacao);
       expect(perfilCanonico('Funcionário'), isNull);
     });
+
+    test('só a direção vê "Atualizar modelo" (a API recusa os outros)', () {
+      expect(podeAtualizarModelo('direcao'), isTrue);
+      expect(podeAtualizarModelo('Diretora'), isTrue);
+      expect(podeAtualizarModelo('coordenacao'), isFalse);
+      expect(podeAtualizarModelo('secretaria'), isFalse);
+      expect(podeAtualizarModelo(null), isFalse);
+    });
   });
 
   test('erro de login vira mensagem para o usuário', () {
@@ -194,5 +205,69 @@ void main() {
     );
     expect(find.text('Alto · 6 de 7 redes'), findsOneWidget);
     expect(find.byIcon(NivelRisco.alto.icone), findsOneWidget);
+  });
+
+  group('Frequência na tela do aluno', () {
+    test('mostra o percentual e as faltas do diário', () {
+      const r = ResumoFrequencia(percentual: 88, faltas: 3, aulas: 25);
+      expect(r.valor, '88%');
+      expect(r.detalhe, '3 faltas em 25 aulas');
+      expect(r.abaixoDoMinimo, isFalse);
+      expect(
+        const ResumoFrequencia(percentual: 100, faltas: 0, aulas: 1).detalhe,
+        '0 faltas em 1 aula',
+      );
+    });
+
+    test('abaixo de 75% avisa, sem arredondar 74,6% para "75%"', () {
+      const r = ResumoFrequencia(percentual: 74.6, faltas: 1, aulas: 4);
+      expect(r.abaixoDoMinimo, isTrue);
+      expect(r.valor, '74,6%');
+      expect(r.detalhe, 'Abaixo de 75%: 1 falta em 4 aulas');
+      // Exatamente o mínimo não é "abaixo"
+      expect(
+        const ResumoFrequencia(
+          percentual: 75,
+          faltas: 1,
+          aulas: 4,
+        ).abaixoDoMinimo,
+        isFalse,
+      );
+    });
+
+    test('sem aula registrada não inventa frequência', () {
+      const r = ResumoFrequencia(percentual: null, faltas: 0, aulas: 0);
+      expect(r.semRegistro, isTrue);
+      expect(r.valor, '—');
+      expect(r.detalhe, 'Nenhuma aula registrada');
+    });
+
+    test('cadastro antigo só com o percentual', () {
+      const r = ResumoFrequencia(percentual: 60, faltas: 0, aulas: 0);
+      expect(r.detalhe, 'Abaixo do mínimo de 75%');
+    });
+
+    Future<void> mostrar(WidgetTester tester, Map<String, dynamic>? dados) =>
+        tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(body: CartaoFrequencia(dados: Stream.value(dados))),
+          ),
+        );
+
+    testWidgets('cartão lê os contadores de chamada do aluno', (tester) async {
+      await mostrar(tester, {'aulasRegistradas': 20, 'faltas': 6});
+      await tester.pump();
+      expect(find.text('Frequência'), findsOneWidget);
+      expect(find.text('70%'), findsOneWidget);
+      expect(find.text('Abaixo de 75%: 6 faltas em 20 aulas'), findsOneWidget);
+      expect(find.byIcon(Icons.warning_amber_rounded), findsOneWidget);
+    });
+
+    testWidgets('cartão sem chamada mostra "—"', (tester) async {
+      await mostrar(tester, {'aulasRegistradas': 0, 'faltas': 0});
+      await tester.pump();
+      expect(find.text('—'), findsOneWidget);
+      expect(find.text('Nenhuma aula registrada'), findsOneWidget);
+    });
   });
 }

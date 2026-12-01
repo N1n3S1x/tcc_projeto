@@ -238,10 +238,13 @@ class ServicoRisco:
         rotulo = pp.rotulo_do_status(doc.get("statusMatricula"))
         if rotulo is None:
             return None, "Desfecho desconhecido (aluno ativo ou transferido): não entra no treino."
-        if rotulo == 0 and doc.get("totalIntervencoes"):
-            # Quem ficou pode ter ficado por causa da ação da escola: ensinar que o
-            # perfil "não evade" faria o modelo deixar de apontar quem precisa de ajuda.
-            return None, "Concluiu com intervenção registrada: pode ter ficado por causa dela, não entra no treino."
+        if doc.get("totalIntervencoes"):
+            # O desfecho de quem recebeu intervenção pode ter sido mudado por ela, e o
+            # modelo estima o risco SEM a ação da escola. Fica fora qualquer que seja o
+            # desfecho: excluir só quem concluiu deixaria, nesse grupo, apenas os casos
+            # em que a intervenção não funcionou, e o modelo superestimaria o risco.
+            return None, ("Teve intervenção registrada: o desfecho pode ter sido influenciado por ela, "
+                          "não entra no treino.")
         try:
             ind = pp.extrair_indicadores(doc)
         except pp.DadosInvalidos as erro:

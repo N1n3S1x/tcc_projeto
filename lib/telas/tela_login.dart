@@ -447,7 +447,8 @@ class _TelaLoginState extends State<TelaLogin> {
         ); // <--- AQUI
 
         final Widget destino = switch (tipoPerfil) {
-          'coordenacao' || 'direcao' => const TelaDiretoriaPrincipal(),
+          'coordenacao' ||
+          'direcao' => TelaDiretoriaPrincipal(perfil: tipoPerfil),
           'professor' => const TelaProfessor(),
           'secretaria' => TelaSecretariaPrincipal(),
           _ => const TelaAlunoNotas(),

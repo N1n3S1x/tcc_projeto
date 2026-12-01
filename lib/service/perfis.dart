@@ -26,6 +26,11 @@ const Map<String, String> _sinonimos = {
   'aluna': perfilAluno,
 };
 
+/// Só a direção re-treina o modelo de IA: a API recusa os outros perfis
+/// (rota /modelo/retreinar), então o botão nem aparece para eles.
+bool podeAtualizarModelo(Object? perfil) =>
+    perfilCanonico(perfil) == perfilDirecao;
+
 /// Forma canônica do perfil, ou null se o valor não for reconhecido.
 String? perfilCanonico(Object? valor) =>
     valor == null ? null : _sinonimos[semAcento(valor.toString()).trim()];

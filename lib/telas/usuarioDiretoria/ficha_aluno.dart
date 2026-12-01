@@ -482,8 +482,8 @@ class _AbaIntervencoes extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           const Text(
-            "Quem conclui o ano com intervenção registrada não entra no treino da IA: "
-            "o aluno pode ter ficado por causa da ação da escola.",
+            "Aluno com intervenção registrada não entra no treino da IA, tenha concluído "
+            "ou evadido: o desfecho pode ter sido influenciado pela ação da escola.",
             style: _estiloDiscreto,
           ),
           const SizedBox(height: 16),

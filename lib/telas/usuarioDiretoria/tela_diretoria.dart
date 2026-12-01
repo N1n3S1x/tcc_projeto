@@ -20,7 +20,10 @@ import 'package:sistema_tcc_final/widgets/navegador_telas.dart';
 // 1. ESTRUTURA PRINCIPAL (Menu Lateral e TopBar)
 // ============================================================================
 class TelaDiretoriaPrincipal extends StatefulWidget {
-  const TelaDiretoriaPrincipal({super.key});
+  /// Perfil canônico de quem entrou ('direcao' ou 'coordenacao').
+  final String perfil;
+
+  const TelaDiretoriaPrincipal({super.key, required this.perfil});
 
   @override
   State<TelaDiretoriaPrincipal> createState() => _TelaDiretoriaPrincipalState();
@@ -110,6 +113,7 @@ class _TelaDiretoriaPrincipalState extends State<TelaDiretoriaPrincipal> {
                       child: TelaDiretoria(
                         activeSection: _secoes[_abaSelecionada],
                         bancoDados: _bancoDados,
+                        perfil: widget.perfil,
                       ),
                     ),
                   ],
@@ -411,11 +415,13 @@ class _TelaDiretoriaPrincipalState extends State<TelaDiretoriaPrincipal> {
 class TelaDiretoria extends StatefulWidget {
   final String activeSection;
   final BancoDados bancoDados;
+  final String? perfil;
 
   const TelaDiretoria({
     super.key,
     required this.activeSection,
     required this.bancoDados,
+    this.perfil,
   });
 
   @override
@@ -439,7 +445,10 @@ class _TelaDiretoriaState extends State<TelaDiretoria> {
     } else if (secao == 'alunos') {
       return TemaDoProjeto(
         destaque: EstilosApp.destaqueDiretoria,
-        child: PainelRiscoAlunos(fonte: widget.bancoDados),
+        child: PainelRiscoAlunos(
+          fonte: widget.bancoDados,
+          perfil: widget.perfil,
+        ),
       );
     } else if (secao == 'professores') {
       return _buildProfessoresView();

@@ -131,6 +131,51 @@ double? frequenciaPercentual(int aulas, int faltas) {
   return 100 * (aulas - faltas.clamp(0, aulas)) / aulas;
 }
 
+/// Mínimo de frequência da LDB (Lei 9.394/1996, art. 24, VI); a API usa o mesmo.
+const double frequenciaMinima = 75.0;
+
+/// Frequência do aluno como ele a vê no boletim: percentual e faltas.
+class ResumoFrequencia {
+  final double? percentual; // null = nenhuma aula registrada
+  final int faltas; // inclui as justificadas, como no cálculo da IA
+  final int aulas;
+
+  const ResumoFrequencia({
+    required this.percentual,
+    required this.faltas,
+    required this.aulas,
+  });
+
+  bool get semRegistro => percentual == null;
+  bool get abaixoDoMinimo =>
+      percentual != null && percentual! < frequenciaMinima;
+
+  /// "88%" ou "74,6%": com uma casa quando não é inteiro, para que 74,6% não
+  /// apareça arredondado como "75%" ao lado do aviso de abaixo do mínimo.
+  String get valor {
+    final p = percentual;
+    if (p == null) return '—';
+    final arredondado = (p * 10).round() / 10;
+    return arredondado == arredondado.roundToDouble()
+        ? '${arredondado.toStringAsFixed(0)}%'
+        : '${arredondado.toStringAsFixed(1).replaceAll('.', ',')}%';
+  }
+
+  String get detalhe {
+    if (semRegistro) return 'Nenhuma aula registrada';
+    final minimo = frequenciaMinima.toStringAsFixed(0);
+    if (aulas <= 0) {
+      // Cadastro antigo: só o percentual, sem os contadores do diário
+      return abaixoDoMinimo
+          ? 'Abaixo do mínimo de $minimo%'
+          : 'Dentro do mínimo de $minimo%';
+    }
+    final contagem =
+        '$faltas ${faltas == 1 ? 'falta' : 'faltas'} em $aulas ${aulas == 1 ? 'aula' : 'aulas'}';
+    return abaixoDoMinimo ? 'Abaixo de $minimo%: $contagem' : contagem;
+  }
+}
+
 /// Texto curto para tabelas: "85%" ou "—" quando ainda não há registro.
 String formatarPercentual(double? valor) =>
     valor == null ? '—' : '${valor.toStringAsFixed(0)}%';
