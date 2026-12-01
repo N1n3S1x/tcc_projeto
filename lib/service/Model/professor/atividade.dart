@@ -143,7 +143,11 @@ abstract class AcoesAtividades {
 
   Future<void> definirAberta(String id, bool aberta);
 
-  Future<List<Aluno>> buscarAlunosAtivosDaTurma(String turma);
+  /// Alunos ativos da turma; com [disciplina], só os que a cursam.
+  Future<List<Aluno>> buscarAlunosAtivosDaTurma(
+    String turma, {
+    String? disciplina,
+  });
 
   Stream<List<EntregaAtividade>> observarEntregas(String atividadeId);
 

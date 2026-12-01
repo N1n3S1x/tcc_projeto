@@ -1,6 +1,7 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:sistema_tcc_final/service/Model/aluno/aluno.dart';
+import 'package:sistema_tcc_final/service/escola.dart';
 import 'package:sistema_tcc_final/service/risco_evasao.dart';
 import 'package:sistema_tcc_final/widgets/buttons/bortaoSair.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -39,105 +40,124 @@ class _TelaAlunoNotasState extends State<TelaAlunoNotas> {
       backgroundColor: EstilosApp.background,
 
       // IMPLEMENTAÇÃO DO BANCO DE DADOS AQUI
-      body: StreamBuilder<QuerySnapshot>(
-        // Escuta a subcoleção 'disciplinas' do aluno logado em tempo real
+      // Documento do aluno: diz quais disciplinas ele cursa hoje. A disciplina
+      // que ele deixou continua no boletim, marcada como "Encerrada".
+      body: StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
         stream: FirebaseFirestore.instance
             .collection('alunos')
             .doc(alunoIdLogado)
-            .collection('disciplinas')
             .snapshots(),
-        builder: (context, snapshot) {
-          // 1. Tratamento de Carregamento e Erros
-          if (snapshot.connectionState == ConnectionState.waiting) {
-            return const Center(
-              child: CircularProgressIndicator(color: EstilosApp.primaryPurple),
-            );
-          }
-          if (snapshot.hasError) {
-            return const Center(child: Text("Erro ao carregar notas."));
-          }
-          if (!snapshot.hasData || snapshot.data!.docs.isEmpty) {
-            return const Center(child: Text("Nenhuma disciplina cadastrada."));
-          }
-
-          // 2. Transformando os dados do Firebase na nossa lista de objetos
-          List<SubjectGrade> subjects = snapshot.data!.docs.map((doc) {
-            Map<String, dynamic> data = doc.data() as Map<String, dynamic>;
-
-            String nome = data['nome'] ?? 'Desconhecida';
-            final notas = notasDosBimestres(data['notas']);
-
-            // Só as notas lançadas contam: bimestre sem nota não é zero
-            return SubjectGrade(
-              nome,
-              notas,
-              mediaDasNotasLancadas(notas),
-              SituacaoDisciplina.de(notas),
-            );
-          }).toList();
-
-          // 3. Calculando os indicadores gerais para os Cards dinamicamente
-          final mediaGeral = mediaDasNotasLancadas(
-            subjects.map((s) => s.media).whereType<double>(),
-          );
-          final abaixoDaMedia = subjects
-              .where(
-                (s) =>
-                    s.status == SituacaoDisciplina.recuperacao ||
-                    s.status == SituacaoDisciplina.reprovado ||
-                    (s.status == SituacaoDisciplina.cursando &&
-                        s.media! < mediaAprovacao),
-              )
-              .length;
-
-          // 4. Retornando a Interface (agora com dados reais)
-          return Row(
-            children: [
-              if (!isMobile) const SidebarWidget(),
-              Expanded(
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.all(24.0),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      // Cabeçalho (Pode manter o seu Wrap aqui)
-                      _construirCabecalho(isMobile),
-                      const SizedBox(height: 32),
-
-                      // Cartões de Resumo Dinâmicos
-                      if (isMobile)
-                        Column(
-                          children: _construirCardsDeResumo(
-                            context,
-                            isMobile: true,
-                            mediaGeral: mediaGeral,
-                            totalDisciplinas: subjects.length,
-                            abaixoDaMedia: abaixoDaMedia,
-                          ),
-                        )
-                      else
-                        Row(
-                          children: _construirCardsDeResumo(
-                            context,
-                            isMobile: false,
-                            mediaGeral: mediaGeral,
-                            totalDisciplinas: subjects.length,
-                            abaixoDaMedia: abaixoDaMedia,
-                          ),
-                        ),
-
-                      const SizedBox(height: 32),
-
-                      // Tabela de Notas conectada
-                      GradeTableWidget(subjects: subjects),
-
-                      const SizedBox(height: 32),
-                      const ImportantInfoWidget(),
-                    ],
+        builder: (context, snapAluno) {
+          final dadosAluno = snapAluno.data?.data();
+          final cursaHoje = dadosAluno == null
+              ? null
+              : disciplinasDoAluno(dadosAluno['disciplinas']).toSet();
+          return StreamBuilder<QuerySnapshot>(
+            // Escuta a subcoleção 'disciplinas' do aluno logado em tempo real
+            stream: FirebaseFirestore.instance
+                .collection('alunos')
+                .doc(alunoIdLogado)
+                .collection('disciplinas')
+                .snapshots(),
+            builder: (context, snapshot) {
+              // 1. Tratamento de Carregamento e Erros
+              if (snapshot.connectionState == ConnectionState.waiting) {
+                return const Center(
+                  child: CircularProgressIndicator(
+                    color: EstilosApp.primaryPurple,
                   ),
-                ),
-              ),
-            ],
+                );
+              }
+              if (snapshot.hasError) {
+                return const Center(child: Text("Erro ao carregar notas."));
+              }
+              if (!snapshot.hasData || snapshot.data!.docs.isEmpty) {
+                return const Center(
+                  child: Text("Nenhuma disciplina cadastrada."),
+                );
+              }
+
+              // 2. Transformando os dados do Firebase na nossa lista de objetos
+              List<SubjectGrade> subjects = snapshot.data!.docs.map((doc) {
+                Map<String, dynamic> data = doc.data() as Map<String, dynamic>;
+
+                String nome = data['nome'] ?? 'Desconhecida';
+                final notas = notasDosBimestres(data['notas']);
+
+                // Só as notas lançadas contam: bimestre sem nota não é zero
+                return SubjectGrade(
+                  nome,
+                  notas,
+                  mediaDasNotasLancadas(notas),
+                  SituacaoDisciplina.de(notas),
+                  encerrada: cursaHoje != null && !cursaHoje.contains(nome),
+                );
+              }).toList();
+
+              // 3. Calculando os indicadores gerais para os Cards dinamicamente
+              final mediaGeral = mediaDasNotasLancadas(
+                subjects.map((s) => s.media).whereType<double>(),
+              );
+              final abaixoDaMedia = subjects
+                  .where(
+                    (s) =>
+                        s.status == SituacaoDisciplina.recuperacao ||
+                        s.status == SituacaoDisciplina.reprovado ||
+                        (s.status == SituacaoDisciplina.cursando &&
+                            s.media! < mediaAprovacao),
+                  )
+                  .length;
+
+              // 4. Retornando a Interface (agora com dados reais)
+              return Row(
+                children: [
+                  if (!isMobile) const SidebarWidget(),
+                  Expanded(
+                    child: SingleChildScrollView(
+                      padding: const EdgeInsets.all(24.0),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          // Cabeçalho (Pode manter o seu Wrap aqui)
+                          _construirCabecalho(isMobile),
+                          const SizedBox(height: 32),
+
+                          // Cartões de Resumo Dinâmicos
+                          if (isMobile)
+                            Column(
+                              children: _construirCardsDeResumo(
+                                context,
+                                isMobile: true,
+                                mediaGeral: mediaGeral,
+                                totalDisciplinas: subjects.length,
+                                abaixoDaMedia: abaixoDaMedia,
+                              ),
+                            )
+                          else
+                            Row(
+                              children: _construirCardsDeResumo(
+                                context,
+                                isMobile: false,
+                                mediaGeral: mediaGeral,
+                                totalDisciplinas: subjects.length,
+                                abaixoDaMedia: abaixoDaMedia,
+                              ),
+                            ),
+
+                          const SizedBox(height: 32),
+
+                          // Tabela de Notas conectada
+                          GradeTableWidget(subjects: subjects),
+
+                          const SizedBox(height: 32),
+                          const ImportantInfoWidget(),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              );
+            },
           );
         },
       ),
@@ -694,7 +714,7 @@ class GradeTableWidget extends StatelessWidget {
                                 vertical: 6,
                               ),
                               child: Text(
-                                subject.status.rotulo,
+                                subject.rotuloSituacao,
                                 style: TextStyle(
                                   fontSize: 14,
                                   color: subject.corSituacao,
@@ -786,8 +806,18 @@ class SubjectGrade {
   final List<double> grades;
   final double? media; // null = nenhuma nota lançada
   final SituacaoDisciplina status;
+  // O aluno saiu da disciplina: as notas ficam no boletim e na média geral
+  final bool encerrada;
 
-  SubjectGrade(this.name, this.grades, this.media, this.status);
+  SubjectGrade(
+    this.name,
+    this.grades,
+    this.media,
+    this.status, {
+    this.encerrada = false,
+  });
+
+  String get rotuloSituacao => encerrada ? 'Encerrada' : status.rotulo;
 
   /// "—" quando o bimestre ainda não tem nota (0,0 no banco).
   String notaDoBimestre(int indice) =>
@@ -795,12 +825,15 @@ class SubjectGrade {
       ? grades[indice].toStringAsFixed(1)
       : '—';
 
-  Color get corSituacao => switch (status) {
-    SituacaoDisciplina.aprovado => EstilosApp.primaryGreen,
-    SituacaoDisciplina.recuperacao => EstilosApp.primaryYellow,
-    SituacaoDisciplina.reprovado => EstilosApp.primaryRed,
-    SituacaoDisciplina.cursando || SituacaoDisciplina.semNotas => Colors.grey,
-  };
+  Color get corSituacao => encerrada
+      ? Colors.grey
+      : switch (status) {
+          SituacaoDisciplina.aprovado => EstilosApp.primaryGreen,
+          SituacaoDisciplina.recuperacao => EstilosApp.primaryYellow,
+          SituacaoDisciplina.reprovado => EstilosApp.primaryRed,
+          SituacaoDisciplina.cursando ||
+          SituacaoDisciplina.semNotas => Colors.grey,
+        };
 }
 
 // class SubjectGrades {

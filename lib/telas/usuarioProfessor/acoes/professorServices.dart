@@ -2,6 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart';
 import 'package:sistema_tcc_final/service/Model/aluno/aluno.dart';
 import 'package:sistema_tcc_final/service/Model/professor/atividade.dart';
+import 'package:sistema_tcc_final/service/escola.dart';
 import 'package:sistema_tcc_final/service/risco_evasao.dart';
 
 /// Situação de um aluno numa chamada (aula).
@@ -113,18 +114,26 @@ class ProfessorService implements AcoesAtividades {
     String disciplina,
   ) async {
     try {
-      // FILTRAGEM REAL: Pega apenas os alunos que pertencem à turma selecionada no dropdown
-      QuerySnapshot snapAlunos = await _db
+      // Alunos da turma que cursam a disciplina (a gestão pode tirar o aluno de
+      // uma disciplina na ficha dele; cadastro antigo sem o campo cursa todas)
+      final snapTurma = await _db
           .collection(colecaoAlunos)
           .where('turma', isEqualTo: turma)
           .get();
+      final docsAlunos = snapTurma.docs
+          .where(
+            (doc) => disciplinasDoAluno(
+              doc.data()['disciplinas'],
+            ).contains(disciplina),
+          )
+          .toList();
 
       List<Map<String, dynamic>> listaAlunos = [];
 
       // Notas da disciplina de todos os alunos da turma, lidas em paralelo
       // (antes era uma leitura por vez: segundos de espera numa turma cheia)
       final notasDaDisciplina = await Future.wait(
-        snapAlunos.docs.map(
+        docsAlunos.map(
           (doc) => _db
               .collection(colecaoAlunos)
               .doc(doc.id)
@@ -134,9 +143,9 @@ class ProfessorService implements AcoesAtividades {
         ),
       );
 
-      for (var i = 0; i < snapAlunos.docs.length; i++) {
-        final doc = snapAlunos.docs[i];
-        var dadosAluno = doc.data() as Map<String, dynamic>;
+      for (var i = 0; i < docsAlunos.length; i++) {
+        final doc = docsAlunos[i];
+        var dadosAluno = doc.data();
         DocumentSnapshot docDisciplina = notasDaDisciplina[i];
 
         // Aceita nota gravada como inteiro (edição no console do Firebase): antes
@@ -322,9 +331,14 @@ class ProfessorService implements AcoesAtividades {
 
   // Frequência
 
-  /// Alunos ativos da turma, com os contadores de frequência atuais.
+  /// Alunos ativos da turma, com os contadores de frequência atuais. Com
+  /// [disciplina], só os que a cursam: quem saiu dela não entra na chamada nem
+  /// nas entregas, e as aulas dessa disciplina não contam na frequência dele.
   @override
-  Future<List<Aluno>> buscarAlunosAtivosDaTurma(String turma) async {
+  Future<List<Aluno>> buscarAlunosAtivosDaTurma(
+    String turma, {
+    String? disciplina,
+  }) async {
     final snap = await _db
         .collection(colecaoAlunos)
         .where('turma', isEqualTo: turma)
@@ -332,6 +346,7 @@ class ProfessorService implements AcoesAtividades {
     final alunos = snap.docs
         .map((doc) => Aluno.fromMap(doc.data(), doc.id))
         .where((a) => a.estaAtivo)
+        .where((a) => disciplina == null || a.cursa(disciplina))
         .toList();
     alunos.sort((a, b) => a.getNomeCompleto.compareTo(b.getNomeCompleto));
     return alunos;

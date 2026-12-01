@@ -13,6 +13,7 @@ class AcoesFalsas implements AcoesAtividades {
   final List<Aluno> alunos;
   List<EntregaAtividade> entregas;
   final List<String> feitas = [];
+  final List<String?> disciplinasPedidas = [];
   Object? erro;
   final _fluxo = StreamController<List<EntregaAtividade>>.broadcast();
 
@@ -39,9 +40,15 @@ class AcoesFalsas implements AcoesAtividades {
       _registrar('aberta:$id:$aberta');
 
   @override
-  Future<List<Aluno>> buscarAlunosAtivosDaTurma(String turma) async {
+  Future<List<Aluno>> buscarAlunosAtivosDaTurma(
+    String turma, {
+    String? disciplina,
+  }) async {
     if (erro != null) throw erro!;
-    return alunos;
+    disciplinasPedidas.add(disciplina);
+    return alunos
+        .where((a) => disciplina == null || a.cursa(disciplina))
+        .toList();
   }
 
   @override
@@ -638,6 +645,23 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.text('Ana Souza'), findsOneWidget);
         expect(find.text('Bruno Lima'), findsNothing);
+      });
+
+      testWidgets('Quem fez: só lista quem cursa a disciplina da atividade', (
+        tester,
+      ) async {
+        final semMatematica = _aluno('a2', 'Bruno Lima')
+          ..disciplinas = ['Português', 'História'];
+        final acoes = AcoesFalsas(
+          alunos: [_aluno('a1', 'Ana Souza'), semMatematica],
+        );
+        await _abrir(tester, atividades: Stream.value(uma), acoes: acoes);
+        await tester.tap(find.text('Quem fez'));
+        await tester.pumpAndSettle();
+        expect(acoes.disciplinasPedidas.last, 'Matemática');
+        expect(find.text('Ana Souza'), findsOneWidget);
+        expect(find.text('Bruno Lima'), findsNothing);
+        expect(find.text('0 de 1 fizeram'), findsOneWidget);
       });
 
       testWidgets('Quem fez: entrega de quem saiu da turma continua na lista', (

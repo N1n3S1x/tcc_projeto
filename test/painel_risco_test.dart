@@ -76,6 +76,23 @@ class FonteMemoria implements FonteAlunos {
 
   // ---- ficha do aluno ----
   final Map<String, DadosPrivados> privados = {};
+  final Map<String, Set<String>> comNota = {};
+  final Map<String, List<String>> disciplinasSalvas = {};
+  Object? erroAoSalvarDisciplinas;
+
+  @override
+  Future<Set<String>> disciplinasComNota(String id) async => comNota[id] ?? {};
+
+  @override
+  Future<void> atualizarDisciplinasAluno(
+    String id,
+    List<String> disciplinas,
+  ) async {
+    if (erroAoSalvarDisciplinas != null) throw erroAoSalvarDisciplinas!;
+    disciplinasSalvas[id] = disciplinas;
+    alunos.firstWhere((a) => a.id == id).disciplinas = disciplinas;
+  }
+
   final Map<String, List<RegistroHistorico>> historicos = {};
   final Map<String, List<RegistroOcorrencia>> ocorrencias = {};
   final Map<String, List<Intervencao>> intervencoes = {};

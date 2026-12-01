@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sistema_tcc_final/service/Model/aluno/aluno.dart';
+import 'package:sistema_tcc_final/service/escola.dart';
 import 'package:sistema_tcc_final/service/risco_evasao.dart';
 
 void main() {
@@ -118,5 +119,37 @@ void main() {
     expect(aluno.temAcesso, isTrue);
     expect(Aluno.fromMap({'nome': 'Bia'}, 'b').totalIntervencoes, 0);
     expect(Aluno.fromMap({'nome': 'Bia'}, 'b').temAcesso, isFalse);
+  });
+
+  group('disciplinas que o aluno cursa', () {
+    test('cadastro sem o campo cursa todas as disciplinas da escola', () {
+      final aluno = Aluno.fromMap({'nome': 'Ana'}, 'a1');
+      expect(aluno.disciplinas, disciplinasDaEscola);
+      expect(aluno.cursa('Geografia'), isTrue);
+    });
+
+    test('lê a lista gravada pela gestão', () {
+      final aluno = Aluno.fromMap({
+        'nome': 'Ana',
+        'disciplinas': ['Matemática', ' História ', '', 7],
+      }, 'a1');
+      expect(aluno.disciplinas, ['Matemática', 'História', '7']);
+      expect(aluno.cursa('Geografia'), isFalse);
+    });
+
+    test('ordem: as da escola primeiro, depois as demais', () {
+      expect(
+        ordenarDisciplinas({'Física', 'História', 'Matemática', 'Artes'}),
+        ['Matemática', 'História', 'Artes', 'Física'],
+      );
+    });
+
+    test('a lista de disciplinas não vai no toMap (só a ficha a altera)', () {
+      final aluno = Aluno.fromMap({
+        'nome': 'Ana',
+        'disciplinas': ['Matemática'],
+      }, 'a1');
+      expect(aluno.toMap().containsKey('disciplinas'), isFalse);
+    });
   });
 }

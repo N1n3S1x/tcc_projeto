@@ -2,6 +2,7 @@
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:sistema_tcc_final/service/Model/user/class_usuario.dart';
+import 'package:sistema_tcc_final/service/escola.dart';
 import 'package:sistema_tcc_final/service/risco_evasao.dart';
 
 class Aluno extends Usuario {
@@ -21,6 +22,9 @@ class Aluno extends Usuario {
   String statusMatricula;
   int totalIntervencoes; // registros em alunos/{id}/intervencoes
   bool temAcesso; // já tem conta para entrar no app
+  // Disciplinas que cursa: só nelas o aluno entra na chamada e no lançamento
+  // de notas. Editadas na ficha do aluno (gestão).
+  List<String> disciplinas;
 
   // Indicadores usados pelo modelo de evasão (TCC)
   double? _frequencia; // % de presença; null = nenhuma aula registrada
@@ -57,6 +61,7 @@ class Aluno extends Usuario {
     this.statusMatricula = StatusMatricula.ativo,
     this.totalIntervencoes = 0,
     this.temAcesso = false,
+    List<String>? disciplinas,
     this.classificacaoRisco,
     List<String>? fatoresRisco,
     this.perfilRisco,
@@ -71,6 +76,7 @@ class Aluno extends Usuario {
        _riscoEvasao = riscoEvasao,
        _notas = notas ?? [], // Se não passar notas, inicia vazia
        _faltas = faltas ?? 0,
+       disciplinas = disciplinas ?? List.of(disciplinasDaEscola),
        fatoresRisco = fatoresRisco ?? [],
        super(id: idAuth, nome: nomeCompleto, email: email, perfil: 'Aluno');
 
@@ -86,6 +92,9 @@ class Aluno extends Usuario {
   String get getTurma => turma;
 
   bool get estaAtivo => statusMatricula == StatusMatricula.ativo;
+
+  /// Se o aluno cursa a disciplina (entra na chamada e no lançamento de notas).
+  bool cursa(String disciplina) => disciplinas.contains(disciplina);
 
   NivelRisco get nivelRisco =>
       NivelRisco.de(classificacaoRisco, risco: _riscoEvasao);
@@ -215,6 +224,7 @@ class Aluno extends Usuario {
           .toString(),
       totalIntervencoes: inteiro(map['totalIntervencoes']),
       temAcesso: map['temAcesso'] == true,
+      disciplinas: disciplinasDoAluno(map['disciplinas']),
       riscoEvasao: numero(riscoBruto),
       // Registros antigos guardavam o risco como texto ("Baixo Risco")
       classificacaoRisco:

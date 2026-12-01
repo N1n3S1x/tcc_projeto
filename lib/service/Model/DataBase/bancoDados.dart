@@ -163,6 +163,31 @@ class BancoDados implements FonteAlunos, FonteProfessores, FonteEventos {
     });
   }
 
+  @override
+  Future<Set<String>> disciplinasComNota(String alunoId) async {
+    final snap = await _db
+        .collection(colecaoAlunos)
+        .doc(alunoId)
+        .collection(subColecaoDisciplinas)
+        .get();
+    return {
+      for (final doc in snap.docs)
+        if (notasDosBimestres(doc.data()['notas']).any((n) => n > 0))
+          (doc.data()['nome'] ?? doc.id).toString(),
+    };
+  }
+
+  /// As notas já lançadas não são apagadas: a disciplina que sai continua no
+  /// boletim como "Encerrada" e na média geral (e, portanto, no cálculo da IA).
+  @override
+  Future<void> atualizarDisciplinasAluno(
+    String alunoId,
+    List<String> disciplinas,
+  ) => _db.collection(colecaoAlunos).doc(alunoId).update({
+    'disciplinas': disciplinas,
+    'disciplinasAtualizadasEm': FieldValue.serverTimestamp(),
+  });
+
   // =========================================================================
   // FICHA DO ALUNO
   // =========================================================================

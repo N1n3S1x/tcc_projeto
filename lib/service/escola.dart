@@ -25,3 +25,21 @@ const List<String> disciplinasDaEscola = [
   "História",
   "Geografia",
 ];
+
+/// Disciplinas que o aluno cursa (campo `disciplinas` de `alunos/{id}`, editado
+/// na ficha do aluno). Cadastro antigo sem o campo cursa todas as da escola.
+List<String> disciplinasDoAluno(Object? valor) {
+  if (valor is! List) return List.of(disciplinasDaEscola);
+  return [
+    for (final d in valor)
+      if ('$d'.trim().isNotEmpty) '$d'.trim(),
+  ];
+}
+
+/// Ordem de exibição: primeiro as da escola, depois as demais em ordem alfabética.
+List<String> ordenarDisciplinas(Iterable<String> disciplinas) {
+  final conjunto = disciplinas.toSet();
+  final extras =
+      conjunto.where((d) => !disciplinasDaEscola.contains(d)).toList()..sort();
+  return [...disciplinasDaEscola.where(conjunto.contains), ...extras];
+}

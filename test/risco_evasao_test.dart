@@ -270,4 +270,38 @@ void main() {
       expect(find.text('Nenhuma aula registrada'), findsOneWidget);
     });
   });
+
+  group('boletim: disciplina encerrada', () {
+    testWidgets('mostra "Encerrada" e mantém as notas e a média', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: GradeTableWidget(
+              subjects: [
+                SubjectGrade(
+                  'Geografia',
+                  const [7.0, 8.0, 0.0, 0.0],
+                  7.5,
+                  SituacaoDisciplina.cursando,
+                  encerrada: true,
+                ),
+                SubjectGrade(
+                  'História',
+                  const [9.0, 0.0, 0.0, 0.0],
+                  9.0,
+                  SituacaoDisciplina.cursando,
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      expect(find.text('Encerrada'), findsOneWidget);
+      expect(find.text('Cursando'), findsOneWidget);
+      expect(find.text('7.50'), findsOneWidget); // a média continua aparecendo
+      expect(find.text('8.0'), findsOneWidget);
+    });
+  });
 }

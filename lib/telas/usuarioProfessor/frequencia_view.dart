@@ -48,7 +48,10 @@ class _FrequenciaViewState extends State<FrequenciaView> {
   Future<void> _carregar() async {
     if (!_valido(_turma) || !_valido(_disciplina) || _turma!.isEmpty) return;
     setState(() => _carregando = true);
-    final alunos = await _professorService.buscarAlunosAtivosDaTurma(_turma!);
+    final alunos = await _professorService.buscarAlunosAtivosDaTurma(
+      _turma!,
+      disciplina: _disciplina,
+    );
     final anteriores = await _professorService.buscarChamada(
       turma: _turma!,
       disciplina: _disciplina!,

@@ -57,6 +57,9 @@ Future<void> _abrirFicha(WidgetTester tester, FonteMemoria fonte) async {
 }
 
 Future<void> _aba(WidgetTester tester, String nome) async {
+  // No celular a barra de abas rola: a aba pode estar fora da tela
+  await tester.ensureVisible(find.widgetWithText(Tab, nome));
+  await tester.pumpAndSettle();
   await tester.tap(find.widgetWithText(Tab, nome));
   await tester.pumpAndSettle();
 }
@@ -88,6 +91,10 @@ void main() {
       await _aba(tester, 'Ocorrências');
       expect(find.text('Atraso'), findsOneWidget);
       expect(find.text('Chegou depois da segunda aula.'), findsOneWidget);
+
+      await _aba(tester, 'Disciplinas');
+      expect(find.text('Salvar disciplinas'), findsOneWidget);
+      expect(find.byType(CheckboxListTile), findsNWidgets(5));
 
       await _aba(tester, 'Dados');
       expect(find.text('Rui Souza'), findsOneWidget);
@@ -141,6 +148,110 @@ void main() {
       expect(fonte.paginasPedidas.length, paginas); // atualizou só esse aluno
     },
   );
+
+  group('aba Disciplinas', () {
+    Finder caixa(String disciplina) =>
+        find.widgetWithText(CheckboxListTile, disciplina);
+    bool marcada(WidgetTester tester, String disciplina) =>
+        tester.widget<CheckboxListTile>(caixa(disciplina)).value == true;
+    // ElevatedButton.icon cria uma subclasse: procurar pelo tipo exato não acha
+    Finder salvar() => find.ancestor(
+      of: find.text('Salvar disciplinas'),
+      matching: find.byWidgetPredicate((w) => w is ElevatedButton),
+    );
+    bool habilitado(WidgetTester tester) =>
+        tester.widget<ElevatedButton>(salvar()).onPressed != null;
+
+    testWidgets('troca a disciplina; as notas da que sai ficam no boletim', (
+      tester,
+    ) async {
+      final fonte = _fonteComUmAluno();
+      fonte.comNota['a1'] = {'Geografia'};
+      await abrirPainel(tester, fonte);
+      await _abrirFicha(tester, fonte);
+      await _aba(tester, 'Disciplinas');
+
+      // Cadastro sem o campo: o aluno cursa todas as disciplinas da escola
+      expect(marcada(tester, 'Geografia'), isTrue);
+      expect(habilitado(tester), isFalse); // nada mudou ainda
+
+      await tester.tap(caixa('Geografia'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Sai ao salvar; as notas ficam no boletim'),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining('já lançadas em Geografia continuam'),
+        findsOneWidget,
+      );
+      expect(habilitado(tester), isTrue);
+
+      await tester.tap(salvar());
+      await tester.pumpAndSettle();
+      expect(fonte.disciplinasSalvas['a1'], [
+        'Matemática',
+        'Português',
+        'Ciências',
+        'História',
+      ]);
+      expect(find.text('Disciplinas atualizadas.'), findsOneWidget);
+      // Depois de salvar, a disciplina aparece como encerrada e dá para voltar
+      expect(marcada(tester, 'Geografia'), isFalse);
+      expect(find.text('Encerrada: as notas ficam no boletim'), findsOneWidget);
+      expect(habilitado(tester), isFalse);
+
+      await tester.tap(caixa('Geografia'));
+      await tester.pumpAndSettle();
+      expect(find.text('Entra ao salvar'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('não deixa o aluno sem nenhuma disciplina', (tester) async {
+      final fonte = _fonteComUmAluno();
+      fonte.alunos.single.disciplinas = ['Matemática'];
+      await abrirPainel(tester, fonte);
+      await _abrirFicha(tester, fonte);
+      await _aba(tester, 'Disciplinas');
+
+      await tester.tap(caixa('Matemática'));
+      await tester.pumpAndSettle();
+      expect(find.text('Marque pelo menos uma disciplina.'), findsOneWidget);
+      expect(habilitado(tester), isFalse);
+      expect(fonte.disciplinasSalvas, isEmpty);
+    });
+
+    testWidgets('erro ao salvar avisa e mantém a escolha', (tester) async {
+      final fonte = _fonteComUmAluno();
+      fonte.erroAoSalvarDisciplinas = Exception('sem permissão');
+      await abrirPainel(tester, fonte);
+      await _abrirFicha(tester, fonte);
+      await _aba(tester, 'Disciplinas');
+
+      await tester.tap(caixa('História'));
+      await tester.pumpAndSettle();
+      await tester.tap(salvar());
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Não foi possível salvar'), findsOneWidget);
+      expect(marcada(tester, 'História'), isFalse);
+      expect(habilitado(tester), isTrue);
+      expect(fonte.alunos.single.disciplinas, contains('História'));
+    });
+
+    testWidgets('no celular a aba cabe na tela', (tester) async {
+      final fonte = _fonteComUmAluno();
+      fonte.comNota['a1'] = {
+        'Física',
+      }; // disciplina antiga, fora da lista da escola
+      fonte.alunos.single.disciplinas = ['Matemática', 'Física'];
+      await abrirPainel(tester, fonte, tamanho: _celular);
+      await _abrirFicha(tester, fonte);
+      await _aba(tester, 'Disciplinas');
+      expect(find.byType(CheckboxListTile), findsNWidgets(6));
+      expect(marcada(tester, 'Física'), isTrue);
+      expect(tester.takeException(), isNull);
+    });
+  });
 
   testWidgets('falha ao carregar uma aba permite tentar de novo', (
     tester,

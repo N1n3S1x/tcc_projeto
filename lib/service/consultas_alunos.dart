@@ -254,6 +254,16 @@ abstract class FonteAlunos {
     String intervencaoId,
     String resultado,
   );
+
+  /// Disciplinas em que o aluno já tem nota lançada. Se ele sair de uma delas,
+  /// as notas continuam no boletim (como "Encerrada") e na média geral.
+  Future<Set<String>> disciplinasComNota(String alunoId);
+
+  /// Troca as disciplinas que o aluno cursa (campo `disciplinas` de alunos/{id}).
+  Future<void> atualizarDisciplinasAluno(
+    String alunoId,
+    List<String> disciplinas,
+  );
 }
 
 /// Quem são os professores da escola e o que cada um leciona.

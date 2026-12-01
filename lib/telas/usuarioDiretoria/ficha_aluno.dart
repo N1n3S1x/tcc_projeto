@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:sistema_tcc_final/api/api_ia.dart';
 import 'package:sistema_tcc_final/service/Model/aluno/aluno.dart';
 import 'package:sistema_tcc_final/service/consultas_alunos.dart';
+import 'package:sistema_tcc_final/service/escola.dart';
 import 'package:sistema_tcc_final/service/risco_evasao.dart';
 import 'package:sistema_tcc_final/service/texto.dart';
 import 'package:sistema_tcc_final/utils/estilos_app.dart';
@@ -12,7 +13,7 @@ import 'package:sistema_tcc_final/utils/estilos_app.dart';
 // FICHA DO ALUNO (gestão)
 // ============================================================================
 // Reúne o motivo do risco, o que a escola já fez, como o risco mudou com o tempo,
-// as ocorrências e os dados pessoais. Cada aba só busca o seu conteúdo quando é
+// as ocorrências, as disciplinas que o aluno cursa e os dados pessoais. Cada aba só busca o seu conteúdo quando é
 // aberta. Janela no desktop e na web, tela cheia no celular.
 
 /// Abre a ficha. Devolve true se algo mudou e a lista precisa atualizar o aluno.
@@ -99,7 +100,7 @@ class _FichaAlunoState extends State<FichaAluno> {
       child: Scaffold(
         backgroundColor: Colors.white,
         body: DefaultTabController(
-          length: 5,
+          length: 6,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -146,6 +147,7 @@ class _FichaAlunoState extends State<FichaAluno> {
                   Tab(text: "Intervenções"),
                   Tab(text: "Histórico"),
                   Tab(text: "Ocorrências"),
+                  Tab(text: "Disciplinas"),
                   Tab(text: "Dados"),
                 ],
               ),
@@ -166,6 +168,14 @@ class _FichaAlunoState extends State<FichaAluno> {
                     ),
                     _AbaHistorico(id: _id, fonte: widget.fonte),
                     _AbaOcorrencias(id: _id, fonte: widget.fonte),
+                    _AbaDisciplinas(
+                      aluno: _aluno,
+                      fonte: widget.fonte,
+                      aoSalvar: (disciplinas) {
+                        setState(() => _aluno.disciplinas = disciplinas);
+                        widget.aoMudar();
+                      },
+                    ),
                     _AbaDados(id: _id, fonte: widget.fonte),
                   ],
                 ),
@@ -809,6 +819,181 @@ class _AbaDados extends StatelessWidget {
           ],
         ],
       ),
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Aba: disciplinas que o aluno cursa
+// ---------------------------------------------------------------------------
+// O aluno só entra na chamada, no lançamento de notas e nas atividades das
+// disciplinas marcadas. Quem sai de uma disciplina não perde as notas já
+// lançadas: elas continuam no boletim ("Encerrada") e na média geral.
+class _AbaDisciplinas extends StatelessWidget {
+  final Aluno aluno;
+  final FonteAlunos fonte;
+  final ValueChanged<List<String>> aoSalvar;
+
+  const _AbaDisciplinas({
+    required this.aluno,
+    required this.fonte,
+    required this.aoSalvar,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return _Carga<Set<String>>(
+      carregar: () => fonte.disciplinasComNota(aluno.id!),
+      construir: (_, comNota, _) => _EditorDisciplinas(
+        // Depois de salvar, o editor recomeça a partir das disciplinas novas
+        key: ValueKey(aluno.disciplinas.join('|')),
+        aluno: aluno,
+        fonte: fonte,
+        comNota: comNota,
+        aoSalvar: aoSalvar,
+      ),
+    );
+  }
+}
+
+class _EditorDisciplinas extends StatefulWidget {
+  final Aluno aluno;
+  final FonteAlunos fonte;
+  final Set<String> comNota;
+  final ValueChanged<List<String>> aoSalvar;
+
+  const _EditorDisciplinas({
+    super.key,
+    required this.aluno,
+    required this.fonte,
+    required this.comNota,
+    required this.aoSalvar,
+  });
+
+  @override
+  State<_EditorDisciplinas> createState() => _EditorDisciplinasState();
+}
+
+class _EditorDisciplinasState extends State<_EditorDisciplinas> {
+  late final Set<String> _marcadas = widget.aluno.disciplinas.toSet();
+  bool _salvando = false;
+
+  Set<String> get _atuais => widget.aluno.disciplinas.toSet();
+
+  bool get _mudou =>
+      _marcadas.length != _atuais.length || !_marcadas.containsAll(_atuais);
+
+  static String _emLista(Iterable<String> itens) {
+    final lista = ordenarDisciplinas(itens);
+    if (lista.length == 1) return lista.single;
+    return '${lista.sublist(0, lista.length - 1).join(', ')} e ${lista.last}';
+  }
+
+  String? _legenda(String disciplina) {
+    final cursa = _atuais.contains(disciplina);
+    final marcada = _marcadas.contains(disciplina);
+    final temNota = widget.comNota.contains(disciplina);
+    if (marcada && !cursa) return "Entra ao salvar";
+    if (!marcada && cursa) {
+      return temNota
+          ? "Sai ao salvar; as notas ficam no boletim"
+          : "Sai ao salvar";
+    }
+    if (!marcada && temNota) return "Encerrada: as notas ficam no boletim";
+    return null;
+  }
+
+  Future<void> _salvar(BuildContext contexto) async {
+    final mensageiro = ScaffoldMessenger.of(contexto);
+    final novas = ordenarDisciplinas(_marcadas);
+    setState(() => _salvando = true);
+    try {
+      await widget.fonte.atualizarDisciplinasAluno(widget.aluno.id!, novas);
+      if (!mounted) return;
+      widget.aoSalvar(novas);
+      mensageiro.showSnackBar(
+        const SnackBar(content: Text('Disciplinas atualizadas.')),
+      );
+    } catch (erro) {
+      if (!mounted) return;
+      setState(() => _salvando = false);
+      mensageiro.showSnackBar(
+        SnackBar(content: Text('Não foi possível salvar: $erro')),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final opcoes = ordenarDisciplinas({
+      ...disciplinasDaEscola,
+      ..._atuais,
+      ...widget.comNota,
+    });
+    final saemComNota = _atuais
+        .difference(_marcadas)
+        .intersection(widget.comNota);
+    return ListView(
+      padding: _margemAba,
+      children: [
+        const Text(
+          "Disciplinas que o aluno cursa. Ele só aparece na chamada, no "
+          "lançamento de notas e nas atividades das disciplinas marcadas.",
+          style: _estiloDiscreto,
+        ),
+        const SizedBox(height: 8),
+        for (final disciplina in opcoes)
+          CheckboxListTile(
+            contentPadding: EdgeInsets.zero,
+            controlAffinity: ListTileControlAffinity.leading,
+            value: _marcadas.contains(disciplina),
+            title: Text(disciplina),
+            subtitle: _legenda(disciplina) == null
+                ? null
+                : Text(_legenda(disciplina)!, style: _estiloDiscreto),
+            onChanged: _salvando
+                ? null
+                : (marcada) => setState(
+                    () => marcada == true
+                        ? _marcadas.add(disciplina)
+                        : _marcadas.remove(disciplina),
+                  ),
+          ),
+        if (_marcadas.isEmpty)
+          const Padding(
+            padding: EdgeInsets.only(top: 4),
+            child: Text(
+              "Marque pelo menos uma disciplina.",
+              style: TextStyle(fontSize: 12, color: EstilosApp.primaryRed),
+            ),
+          ),
+        if (saemComNota.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          _Cartao(
+            child: Text(
+              "As notas já lançadas em ${_emLista(saemComNota)} continuam "
+              "no boletim, como “Encerrada”, e contam na média geral.",
+            ),
+          ),
+        ],
+        const SizedBox(height: 12),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: ElevatedButton.icon(
+            onPressed: !_mudou || _marcadas.isEmpty || _salvando
+                ? null
+                : () => _salvar(context),
+            icon: _salvando
+                ? const SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.save_outlined),
+            label: const Text("Salvar disciplinas"),
+          ),
+        ),
+      ],
     );
   }
 }

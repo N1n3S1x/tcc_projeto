@@ -67,8 +67,10 @@ class _TelaEntregasAtividadeState extends State<TelaEntregasAtividade> {
   final Set<String> _salvando = {};
   _Exibir _exibir = _Exibir.todos;
 
-  Future<List<Aluno>> _buscarAlunos() =>
-      widget.acoes.buscarAlunosAtivosDaTurma(widget.atividade.turma);
+  Future<List<Aluno>> _buscarAlunos() => widget.acoes.buscarAlunosAtivosDaTurma(
+    widget.atividade.turma,
+    disciplina: widget.atividade.disciplina,
+  );
 
   Stream<List<EntregaAtividade>> _observarEntregas() =>
       widget.acoes.observarEntregas(widget.atividade.id);
