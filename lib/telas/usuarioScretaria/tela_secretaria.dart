@@ -443,6 +443,7 @@ class _TelaSecretariaState extends State<TelaSecretaria> {
 
   final TextEditingController _studentNameController = TextEditingController();
   final TextEditingController _studentCPFController = TextEditingController();
+  final TextEditingController _studentEmailController = TextEditingController();
   final TextEditingController _studentBirthDateController =
       TextEditingController();
   final TextEditingController _guardianNameController = TextEditingController();
@@ -462,6 +463,7 @@ class _TelaSecretariaState extends State<TelaSecretaria> {
   void dispose() {
     _studentNameController.dispose();
     _studentCPFController.dispose();
+    _studentEmailController.dispose();
     _studentBirthDateController.dispose();
     _guardianNameController.dispose();
     _guardianPhoneController.dispose();
@@ -532,6 +534,7 @@ class _TelaSecretariaState extends State<TelaSecretaria> {
     bool sucesso = await _secretariaService.matricularAluno(
       nomeAluno: _studentNameController.text.trim(),
       cpf: _studentCPFController.text.trim(),
+      email: _studentEmailController.text.trim(),
       dataNascimento: _studentBirthDateController.text.trim(),
       turma: _studentClass!,
       nomeResponsavel: _guardianNameController.text.trim(),
@@ -545,6 +548,7 @@ class _TelaSecretariaState extends State<TelaSecretaria> {
       _mostrarAviso('Aluno matriculado com sucesso!', Colors.green);
       _studentNameController.clear();
       _studentCPFController.clear();
+      _studentEmailController.clear();
       _studentBirthDateController.clear();
       _guardianNameController.clear();
       _guardianPhoneController.clear();
@@ -710,6 +714,24 @@ class _TelaSecretariaState extends State<TelaSecretaria> {
                                 }
                                 if (value.length < 11) return 'CPF inválido';
                                 return null;
+                              },
+                            ),
+                          ),
+                          // Opcional: nem todo aluno tem e-mail. Fica nos dados
+                          // privados e já vem preenchido ao gerar o acesso dele.
+                          SizedBox(
+                            width: 350,
+                            child: _buildTextField(
+                              "E-mail do Aluno (opcional)",
+                              "Ex: joao.silva@email.com",
+                              _studentEmailController,
+                              keyboardType: TextInputType.emailAddress,
+                              validator: (value) {
+                                final email = value?.trim() ?? '';
+                                if (email.isEmpty || emailValido(email)) {
+                                  return null;
+                                }
+                                return 'E-mail inválido';
                               },
                             ),
                           ),

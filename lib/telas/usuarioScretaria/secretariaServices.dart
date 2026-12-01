@@ -13,6 +13,7 @@ class SecretariaServices {
   Future<bool> matricularAluno({
     required String nomeAluno,
     required String cpf,
+    String? email, // opcional: usado depois para gerar o acesso do aluno
     required String dataNascimento,
     required String turma,
     required String nomeResponsavel,
@@ -46,8 +47,10 @@ class SecretariaServices {
       });
 
       // 2. Dados pessoais: só a gestão e o próprio aluno leem (professores não)
+      final emailAluno = email?.trim().toLowerCase();
       lote.set(alunoRef.collection('privado').doc('dados'), {
         'cpf': cpf,
+        if (emailAluno != null && emailAluno.isNotEmpty) 'email': emailAluno,
         'dataNascimento': dataNascimento,
         'responsavel': {
           'nome': nomeResponsavel,
