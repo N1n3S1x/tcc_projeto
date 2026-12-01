@@ -5,11 +5,14 @@ import 'package:sistema_tcc_final/service/Model/aluno/aluno.dart';
 import 'package:sistema_tcc_final/service/Model/professor/professor.dart';
 import 'package:sistema_tcc_final/service/risco_evasao.dart';
 import 'package:sistema_tcc_final/telas/usuarioProfessor/acoes/professorServices.dart';
+import 'package:sistema_tcc_final/telas/usuarioProfessor/historico_frequencia_view.dart';
 import 'package:sistema_tcc_final/utils/estilos_app.dart';
 
 // ============================================================================
 // TELA 4: FREQUÊNCIA (chamada por aula — alimenta o cálculo de risco)
 // ============================================================================
+// Duas abas com a mesma turma e disciplina: "Registrar chamada" (a aula de um
+// dia) e "Aulas registradas" (todos os dias já lançados, por aula e por aluno).
 class FrequenciaView extends StatefulWidget {
   final Professor professor;
 
@@ -19,7 +22,8 @@ class FrequenciaView extends StatefulWidget {
   State<FrequenciaView> createState() => _FrequenciaViewState();
 }
 
-class _FrequenciaViewState extends State<FrequenciaView> {
+class _FrequenciaViewState extends State<FrequenciaView>
+    with SingleTickerProviderStateMixin {
   final ProfessorService _professorService = ProfessorService();
 
   String? _turma;
@@ -31,6 +35,23 @@ class _FrequenciaViewState extends State<FrequenciaView> {
   bool _chamadaJaRegistrada = false;
   List<Aluno> _alunos = [];
   final Map<String, Presenca> _presencas = {};
+
+  late final TabController _abas = TabController(length: 2, vsync: this)
+    ..addListener(() => setState(() {}));
+  int _versaoHistorico = 0; // muda a cada chamada salva: o histórico recarrega
+
+  @override
+  void dispose() {
+    _abas.dispose();
+    super.dispose();
+  }
+
+  /// "Corrigir esta chamada", no histórico: abre aquele dia para editar.
+  void _corrigir(DateTime dia) {
+    setState(() => _data = dia);
+    _abas.animateTo(0);
+    _carregar();
+  }
 
   bool _valido(String? valor) => valor != null && !valor.startsWith('Nenhuma');
 
@@ -113,7 +134,10 @@ class _FrequenciaViewState extends State<FrequenciaView> {
         backgroundColor: salvo ? Colors.green : Colors.red,
       ),
     );
-    if (salvo) _carregar();
+    if (salvo) {
+      _versaoHistorico++;
+      _carregar();
+    }
   }
 
   @override
@@ -137,7 +161,7 @@ class _FrequenciaViewState extends State<FrequenciaView> {
             ),
           ),
           const Text(
-            "Registre a chamada de cada aula. A frequência alimenta o cálculo de risco de evasão.",
+            "Registre a chamada de cada aula e consulte as aulas já registradas. A frequência alimenta o cálculo de risco de evasão.",
             style: TextStyle(color: Colors.black87),
           ),
           const SizedBox(height: 24),
@@ -165,159 +189,182 @@ class _FrequenciaViewState extends State<FrequenciaView> {
                     _disciplina = v;
                     _carregar();
                   }),
-                  OutlinedButton.icon(
-                    onPressed: _escolherData,
-                    icon: const Icon(Icons.calendar_today_outlined, size: 18),
-                    label: Text("Aula de $dataTexto"),
-                    style: OutlinedButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 18,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 24),
-            Container(
-              width: double.infinity,
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: Colors.grey.shade200),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.all(24),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            _chamadaJaRegistrada
-                                ? "Chamada já registrada — você pode corrigir"
-                                : "Nova chamada",
-                            style: const TextStyle(
-                              fontSize: 18,
-                              fontWeight: FontWeight.bold,
-                              color: Color(0xFF0F172A),
-                            ),
-                          ),
-                        ),
-                        TextButton.icon(
-                          onPressed: _alunos.isEmpty
-                              ? null
-                              : () => setState(() {
-                                  for (final id in _presencas.keys) {
-                                    _presencas[id] = Presenca.presente;
-                                  }
-                                }),
-                          icon: const Icon(Icons.done_all),
-                          label: const Text("Todos presentes"),
-                        ),
-                      ],
-                    ),
-                  ),
-                  if (_carregando)
-                    const Padding(
-                      padding: EdgeInsets.all(32),
-                      child: Center(child: CircularProgressIndicator()),
-                    )
-                  else if (_alunos.isEmpty)
-                    const Padding(
-                      padding: EdgeInsets.all(24),
-                      child: Text("Nenhum aluno ativo nesta turma."),
-                    )
-                  else
-                    SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      child: DataTable(
-                        headingRowColor: WidgetStateProperty.all(
-                          const Color(0xFFF8FAFC),
-                        ),
-                        columns: const [
-                          DataColumn(label: Text("Matrícula")),
-                          DataColumn(label: Text("Aluno")),
-                          DataColumn(label: Text("Frequência atual")),
-                          DataColumn(label: Text("Nesta aula")),
-                        ],
-                        rows: _alunos.map((aluno) {
-                          return DataRow(
-                            cells: [
-                              DataCell(Text(aluno.getMatricula.toString())),
-                              DataCell(Text(aluno.getNomeCompleto)),
-                              DataCell(
-                                Text(
-                                  "${formatarPercentual(aluno.getFrequencia)}"
-                                  " (${aluno.aulasRegistradas} aulas)",
-                                ),
-                              ),
-                              DataCell(
-                                SegmentedButton<Presenca>(
-                                  showSelectedIcon: false,
-                                  segments: const [
-                                    ButtonSegment(
-                                      value: Presenca.presente,
-                                      label: Text("Presente"),
-                                    ),
-                                    ButtonSegment(
-                                      value: Presenca.falta,
-                                      label: Text("Falta"),
-                                    ),
-                                    ButtonSegment(
-                                      value: Presenca.justificada,
-                                      label: Text("Justificada"),
-                                    ),
-                                  ],
-                                  selected: {_presencas[aluno.id]!},
-                                  onSelectionChanged: (s) => setState(
-                                    () => _presencas[aluno.id!] = s.first,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          );
-                        }).toList(),
-                      ),
-                    ),
-                  const Divider(height: 1, color: Color(0xFFE2E8F0)),
-                  Padding(
-                    padding: const EdgeInsets.all(24),
-                    child: ElevatedButton.icon(
-                      onPressed: (_salvando || _carregando || _alunos.isEmpty)
-                          ? null
-                          : _salvar,
-                      icon: _salvando
-                          ? const SizedBox(
-                              width: 18,
-                              height: 18,
-                              child: CircularProgressIndicator(
-                                color: Colors.white,
-                                strokeWidth: 2,
-                              ),
-                            )
-                          : const Icon(
-                              Icons.save_outlined,
-                              color: Colors.white,
-                            ),
-                      label: Text(
-                        _salvando ? "Salvando..." : "Salvar chamada",
-                        style: const TextStyle(color: Colors.white),
-                      ),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xFF5546FF),
+                  if (_abas.index == 0)
+                    OutlinedButton.icon(
+                      onPressed: _escolherData,
+                      icon: const Icon(Icons.calendar_today_outlined, size: 18),
+                      label: Text("Aula de $dataTexto"),
+                      style: OutlinedButton.styleFrom(
                         padding: const EdgeInsets.symmetric(
-                          horizontal: 24,
+                          horizontal: 16,
                           vertical: 18,
                         ),
                       ),
                     ),
-                  ),
                 ],
               ),
             ),
+            const SizedBox(height: 16),
+            TabBar(
+              controller: _abas,
+              isScrollable: true,
+              tabAlignment: TabAlignment.start,
+              tabs: const [
+                Tab(
+                  icon: Icon(Icons.how_to_reg_outlined),
+                  text: "Registrar chamada",
+                ),
+                Tab(icon: Icon(Icons.history), text: "Aulas registradas"),
+              ],
+            ),
+            const SizedBox(height: 16),
+            if (_abas.index == 1)
+              HistoricoFrequencia(
+                key: ValueKey('$_turma|$_disciplina|$_versaoHistorico'),
+                fonte: _professorService,
+                turma: _turma!,
+                disciplina: _disciplina!,
+                aoCorrigir: _corrigir,
+              )
+            else
+              Container(
+                width: double.infinity,
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: Colors.grey.shade200),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              _chamadaJaRegistrada
+                                  ? "Chamada já registrada — você pode corrigir"
+                                  : "Nova chamada",
+                              style: const TextStyle(
+                                fontSize: 18,
+                                fontWeight: FontWeight.bold,
+                                color: Color(0xFF0F172A),
+                              ),
+                            ),
+                          ),
+                          TextButton.icon(
+                            onPressed: _alunos.isEmpty
+                                ? null
+                                : () => setState(() {
+                                    for (final id in _presencas.keys) {
+                                      _presencas[id] = Presenca.presente;
+                                    }
+                                  }),
+                            icon: const Icon(Icons.done_all),
+                            label: const Text("Todos presentes"),
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (_carregando)
+                      const Padding(
+                        padding: EdgeInsets.all(32),
+                        child: Center(child: CircularProgressIndicator()),
+                      )
+                    else if (_alunos.isEmpty)
+                      const Padding(
+                        padding: EdgeInsets.all(24),
+                        child: Text("Nenhum aluno ativo nesta turma."),
+                      )
+                    else
+                      SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        child: DataTable(
+                          headingRowColor: WidgetStateProperty.all(
+                            const Color(0xFFF8FAFC),
+                          ),
+                          columns: const [
+                            DataColumn(label: Text("Matrícula")),
+                            DataColumn(label: Text("Aluno")),
+                            DataColumn(label: Text("Frequência atual")),
+                            DataColumn(label: Text("Nesta aula")),
+                          ],
+                          rows: _alunos.map((aluno) {
+                            return DataRow(
+                              cells: [
+                                DataCell(Text(aluno.getMatricula.toString())),
+                                DataCell(Text(aluno.getNomeCompleto)),
+                                DataCell(
+                                  Text(
+                                    "${formatarPercentual(aluno.getFrequencia)}"
+                                    " (${aluno.aulasRegistradas} aulas)",
+                                  ),
+                                ),
+                                DataCell(
+                                  SegmentedButton<Presenca>(
+                                    showSelectedIcon: false,
+                                    segments: const [
+                                      ButtonSegment(
+                                        value: Presenca.presente,
+                                        label: Text("Presente"),
+                                      ),
+                                      ButtonSegment(
+                                        value: Presenca.falta,
+                                        label: Text("Falta"),
+                                      ),
+                                      ButtonSegment(
+                                        value: Presenca.justificada,
+                                        label: Text("Justificada"),
+                                      ),
+                                    ],
+                                    selected: {_presencas[aluno.id]!},
+                                    onSelectionChanged: (s) => setState(
+                                      () => _presencas[aluno.id!] = s.first,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            );
+                          }).toList(),
+                        ),
+                      ),
+                    const Divider(height: 1, color: Color(0xFFE2E8F0)),
+                    Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: ElevatedButton.icon(
+                        onPressed: (_salvando || _carregando || _alunos.isEmpty)
+                            ? null
+                            : _salvar,
+                        icon: _salvando
+                            ? const SizedBox(
+                                width: 18,
+                                height: 18,
+                                child: CircularProgressIndicator(
+                                  color: Colors.white,
+                                  strokeWidth: 2,
+                                ),
+                              )
+                            : const Icon(
+                                Icons.save_outlined,
+                                color: Colors.white,
+                              ),
+                        label: Text(
+                          _salvando ? "Salvando..." : "Salvar chamada",
+                          style: const TextStyle(color: Colors.white),
+                        ),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: const Color(0xFF5546FF),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 24,
+                            vertical: 18,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
           ],
         ],
       ),

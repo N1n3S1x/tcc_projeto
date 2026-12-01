@@ -6,6 +6,7 @@ import 'package:sistema_tcc_final/service/Model/DataBase/bancoDados.dart';
 import 'package:sistema_tcc_final/telas/tela_login.dart';
 import 'package:sistema_tcc_final/telas/usuarioProfessor/atividades_publicadas_view.dart';
 import 'package:sistema_tcc_final/telas/usuarioProfessor/frequencia_view.dart';
+import 'package:sistema_tcc_final/telas/usuarioProfessor/perfil_professor_view.dart';
 
 // AJUSTE ESTES IMPORTS CONFORME O SEU PROJETO
 import 'package:sistema_tcc_final/service/Model/professor/atividade.dart';
@@ -45,6 +46,10 @@ class _TelaProfessorState extends State<TelaProfessor> {
         return OcorrenciasView(professor: professorData);
       case 3:
         return TemaDoProjeto(child: FrequenciaView(professor: professorData));
+      case 4:
+        return TemaDoProjeto(
+          child: PerfilProfessorView(professor: professorData),
+        );
       default:
         return const SizedBox.shrink();
     }
@@ -211,6 +216,12 @@ class _TelaProfessorState extends State<TelaProfessor> {
             index: 3,
             isMobile: isMobile,
           ),
+          _construirItemMenu(
+            icone: Icons.person_outline,
+            titulo: "Meu perfil",
+            index: 4,
+            isMobile: isMobile,
+          ),
 
           const Spacer(),
 
@@ -374,6 +385,7 @@ class _TelaProfessorState extends State<TelaProfessor> {
               "Lançar Atividades",
               "Ocorrências",
               "Frequência",
+              "Meu perfil",
             ][_abaSelecionada],
             style: const TextStyle(
               fontSize: 20,
@@ -405,13 +417,21 @@ class _TelaProfessorState extends State<TelaProfessor> {
                   ],
                 ),
               if (isDesktop) const SizedBox(width: 12),
-              CircleAvatar(
-                backgroundColor: EstilosApp.primary,
-                child: Text(
-                  prof.nome?.isNotEmpty == true
-                      ? prof.nome![0].toUpperCase()
-                      : "P",
-                  style: const TextStyle(color: Colors.white),
+              // O avatar também leva ao "Meu perfil"
+              Tooltip(
+                message: "Meu perfil",
+                child: InkWell(
+                  customBorder: const CircleBorder(),
+                  onTap: () => setState(() => _abaSelecionada = 4),
+                  child: CircleAvatar(
+                    backgroundColor: EstilosApp.primary,
+                    child: Text(
+                      prof.nome?.isNotEmpty == true
+                          ? prof.nome![0].toUpperCase()
+                          : "P",
+                      style: const TextStyle(color: Colors.white),
+                    ),
+                  ),
                 ),
               ),
             ],

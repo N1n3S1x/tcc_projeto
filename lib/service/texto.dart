@@ -34,3 +34,19 @@ String formatarData(DateTime? d) => d == null
 String formatarDataHora(DateTime? d) => d == null
     ? '—'
     : '${formatarData(d)} ${_doisDigitos(d.hour)}:${_doisDigitos(d.minute)}';
+
+const _diasDaSemana = ['seg.', 'ter.', 'qua.', 'qui.', 'sex.', 'sáb.', 'dom.'];
+
+/// "seg., 13/10/2026".
+String formatarDataComDia(DateTime d) =>
+    '${_diasDaSemana[d.weekday - 1]}, ${formatarData(d)}';
+
+/// Telefone com DDD no formato "(91) 99999-0000" (ou "(91) 3333-0000").
+/// Devolve null se não tiver 10 ou 11 dígitos; vazio continua vazio.
+String? formatarTelefone(String texto) {
+  final digitos = texto.replaceAll(RegExp(r'\D'), '');
+  if (digitos.isEmpty) return '';
+  if (digitos.length != 10 && digitos.length != 11) return null;
+  final meio = digitos.length - 4;
+  return '(${digitos.substring(0, 2)}) ${digitos.substring(2, meio)}-${digitos.substring(meio)}';
+}

@@ -284,6 +284,40 @@ describe("gestão", () => {
     await assertFails(addDoc(collection(db, "alunos/aluno1/historicoRisco"), { para: "Baixo" }));
   });
 
+  test("meu perfil: o professor muda só o nome e o telefone do próprio cadastro", async () => {
+    const db = como("prof");
+    await assertSucceeds(updateDoc(doc(db, "professores/prof"), {
+      nome: "Maria da Silva", telefone: "(91) 99999-0000", dadosAtualizadosEm: serverTimestamp(),
+    }));
+    await assertSucceeds(updateDoc(doc(db, "professores/prof"), { nome: "Maria da Silva", telefone: "" }));
+    // Turmas, disciplinas, e-mail e matrícula continuam com a gestão
+    await assertFails(updateDoc(doc(db, "professores/prof"), { nome: "Maria", disciplinas: ["Artes"] }));
+    await assertFails(updateDoc(doc(db, "professores/prof"), { email: "outro@escola.test" }));
+    await assertFails(updateDoc(doc(db, "professores/prof"), { matricula: 1 }));
+    // Nome vazio ou telefone gigante não passam
+    await assertFails(updateDoc(doc(db, "professores/prof"), { nome: "" }));
+    await assertFails(updateDoc(doc(db, "professores/prof"), { telefone: "9".repeat(40) }));
+    // Só o próprio cadastro, e só quem é professor
+    await ambiente.withSecurityRulesDisabled(async (contexto) => {
+      await setDoc(doc(contexto.firestore(), "professores/prof2"), { nome: "Rita Lima" });
+    });
+    await assertFails(updateDoc(doc(db, "professores/prof2"), { nome: "Rita Lima", telefone: "(91) 3333-0000" }));
+    await assertFails(updateDoc(doc(como("aluno1"), "professores/prof"), { nome: "Maria", telefone: "x" }));
+  });
+
+  test("frequência: o professor consulta as aulas registradas da turma e disciplina", async () => {
+    await ambiente.withSecurityRulesDisabled(async (contexto) => {
+      await setDoc(doc(contexto.firestore(), "chamadas/9-ano-a_matematica_2026-10-13"), {
+        turma: "9º Ano A", disciplina: "Matemática", professorUid: "prof", presencas: { aluno1: "falta" },
+      });
+    });
+    const historico = (db) => getDocs(query(collection(db, "chamadas"),
+      where("turma", "==", "9º Ano A"), where("disciplina", "==", "Matemática")));
+    await assertSucceeds(historico(como("prof")));
+    await assertSucceeds(historico(como("coord")));
+    await assertFails(historico(como("aluno1")));
+  });
+
   test("gestão atualiza turmas e disciplinas do professor", async () => {
     await assertSucceeds(updateDoc(doc(como("sec"), "professores/prof"), { turmas: ["9º Ano B"], disciplinas: ["Artes"] }));
     await assertFails(updateDoc(doc(como("prof"), "professores/prof"), { turmas: ["9º Ano B"] }));

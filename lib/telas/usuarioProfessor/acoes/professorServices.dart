@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart';
 import 'package:sistema_tcc_final/service/Model/aluno/aluno.dart';
+import 'package:sistema_tcc_final/service/Model/professor/chamada.dart';
 import 'package:sistema_tcc_final/service/Model/professor/atividade.dart';
 import 'package:sistema_tcc_final/service/escola.dart';
 import 'package:sistema_tcc_final/service/risco_evasao.dart';
@@ -8,7 +9,7 @@ import 'package:sistema_tcc_final/service/risco_evasao.dart';
 /// Situação de um aluno numa chamada (aula).
 enum Presenca { presente, falta, justificada }
 
-class ProfessorService implements AcoesAtividades {
+class ProfessorService implements AcoesAtividades, FonteHistoricoChamadas {
   final FirebaseFirestore _db = FirebaseFirestore.instance;
 
   static const String colecaoAlunos = 'alunos';
@@ -360,6 +361,45 @@ class ProfessorService implements AcoesAtividades {
     final dia =
         '${data.year}-${data.month.toString().padLeft(2, '0')}-${data.day.toString().padLeft(2, '0')}';
     return '${limpar(turma)}_${limpar(disciplina)}_$dia';
+  }
+
+  /// Todas as aulas registradas da turma e disciplina. Só filtros de igualdade:
+  /// o Firestore responde sem índice composto; a ordem é feita aqui.
+  @override
+  Future<List<ChamadaRegistrada>> listarChamadas({
+    required String turma,
+    required String disciplina,
+  }) async {
+    final snap = await _db
+        .collection(colecaoChamadas)
+        .where('turma', isEqualTo: turma)
+        .where('disciplina', isEqualTo: disciplina)
+        .get();
+    return snap.docs.map((d) => ChamadaRegistrada.fromMap(d.data())).toList()
+      ..sort((a, b) => b.data.compareTo(a.data));
+  }
+
+  /// Nomes dos alunos da turma; quem já saiu dela é buscado um a um.
+  @override
+  Future<Map<String, String>> nomesDosAlunos(
+    Iterable<String> ids, {
+    required String turma,
+  }) async {
+    final snap = await _db
+        .collection(colecaoAlunos)
+        .where('turma', isEqualTo: turma)
+        .get();
+    final nomes = {
+      for (final d in snap.docs) d.id: '${d.data()['nome'] ?? 'Sem nome'}',
+    };
+    final faltando = ids.where((id) => !nomes.containsKey(id)).toList();
+    final outros = await Future.wait(
+      faltando.map((id) => _db.collection(colecaoAlunos).doc(id).get()),
+    );
+    for (final d in outros) {
+      if (d.exists) nomes[d.id] = '${d.data()?['nome'] ?? 'Sem nome'}';
+    }
+    return nomes;
   }
 
   /// Presenças já registradas na chamada (vazio se ainda não houver).

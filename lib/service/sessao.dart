@@ -55,6 +55,35 @@ Future<void> aplicarNovaSenha(FirebaseAuth auth, String novaSenha) async {
   await auth.signInWithEmailAndPassword(email: email, password: novaSenha);
 }
 
+/// Troca feita pela própria pessoa (tela "Meu perfil"): o Firebase só aceita
+/// mudar a senha de um login recente, então a senha atual é conferida antes.
+/// Senha atual errada sai como FirebaseAuthException ('wrong-password' ou
+/// 'invalid-credential', conforme a plataforma).
+Future<void> trocarSenhaComSenhaAtual(
+  FirebaseAuth auth, {
+  required String senhaAtual,
+  required String novaSenha,
+}) async {
+  final usuario = auth.currentUser!;
+  await usuario.reauthenticateWithCredential(
+    EmailAuthProvider.credential(email: usuario.email!, password: senhaAtual),
+  );
+  await aplicarNovaSenha(auth, novaSenha);
+}
+
+/// Mensagem da troca de senha feita na tela "Meu perfil".
+String mensagemErroSenhaAtual(String codigo) => switch (codigo) {
+  'wrong-password' ||
+  'invalid-credential' ||
+  'INVALID_LOGIN_CREDENTIALS' => 'A senha atual está incorreta.',
+  'too-many-requests' =>
+    'Muitas tentativas seguidas. Aguarde alguns minutos e tente de novo.',
+  'weak-password' => 'Escolha uma senha mais forte, com ao menos 6 caracteres.',
+  'network-request-failed' =>
+    'Sem conexão com a internet. Verifique a rede e tente de novo.',
+  _ => 'Não foi possível trocar a senha. Tente novamente.',
+};
+
 /// A marca só sai depois da troca: se a segunda etapa falhar, o pior caso é pedir
 /// a troca de novo.
 Future<void> trocarSenhaProvisoria(

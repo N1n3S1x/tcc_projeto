@@ -5,10 +5,24 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sistema_tcc_final/service/sessao.dart';
 
 class _UsuarioFalso extends Fake implements User {
-  _UsuarioFalso({this.erroAoTrocar});
+  _UsuarioFalso({this.erroAoTrocar, this.senhaCorreta});
 
   final Object? erroAoTrocar;
+  final String? senhaCorreta; // para reautenticar (tela "Meu perfil")
   final List<String> senhas = [];
+  final List<String> reautenticacoes = [];
+
+  @override
+  Future<UserCredential> reauthenticateWithCredential(
+    AuthCredential credential,
+  ) async {
+    final senha = (credential as EmailAuthCredential).password!;
+    reautenticacoes.add(senha);
+    if (senha != senhaCorreta) {
+      throw FirebaseAuthException(code: 'invalid-credential');
+    }
+    return _CredencialFalsa();
+  }
 
   @override
   String? get email => 'rui@escola.test';
@@ -180,5 +194,47 @@ void main() {
     final auth = _AuthFalso(logado: true);
     await limitarLoginAoAppAberto(auth, web: true);
     expect(auth.chamadas, ['setPersistence:SESSION']);
+  });
+
+  group('troca de senha em "Meu perfil"', () {
+    test('confere a senha atual e depois troca', () async {
+      final usuario = _UsuarioFalso(senhaCorreta: 'antiga1');
+      final auth = _AuthFalso(logado: true, usuario: usuario);
+      await trocarSenhaComSenhaAtual(
+        auth,
+        senhaAtual: 'antiga1',
+        novaSenha: 'nova123',
+      );
+      expect(usuario.reautenticacoes, ['antiga1']);
+      expect(usuario.senhas, ['nova123']);
+      expect(auth.chamadas, ['entrar:rui@escola.test:nova123']);
+    });
+
+    test('senha atual errada não troca nada', () async {
+      final usuario = _UsuarioFalso(senhaCorreta: 'antiga1');
+      final auth = _AuthFalso(logado: true, usuario: usuario);
+      await expectLater(
+        trocarSenhaComSenhaAtual(
+          auth,
+          senhaAtual: 'errada',
+          novaSenha: 'nova123',
+        ),
+        throwsA(
+          isA<FirebaseAuthException>().having(
+            (e) => mensagemErroSenhaAtual(e.code),
+            'mensagem',
+            'A senha atual está incorreta.',
+          ),
+        ),
+      );
+      expect(usuario.senhas, isEmpty);
+      expect(auth.chamadas, isEmpty);
+    });
+
+    test('mensagens dos outros erros', () {
+      expect(mensagemErroSenhaAtual('wrong-password'), contains('incorreta'));
+      expect(mensagemErroSenhaAtual('too-many-requests'), contains('Aguarde'));
+      expect(mensagemErroSenhaAtual('qualquer'), contains('Tente novamente'));
+    });
   });
 }
