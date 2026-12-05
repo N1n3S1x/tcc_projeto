@@ -1,11 +1,11 @@
 {
-    "name": "sistema_tcc_1",
-    "short_name": "sistema_tcc_1",
+    "name": "SADE-IA",
+    "short_name": "SADE-IA",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "background_color": "#F1F5F9",
+    "theme_color": "#4F46E5",
+    "description": "Sistema de Apoio à Decisão com IA para predição de evasão escolar",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

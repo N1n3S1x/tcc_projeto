@@ -65,8 +65,8 @@ class MyApp extends StatelessWidget {
       // Adicionado 'const' para otimização de memória
       supportedLocales: const <Locale>[Locale('pt', 'BR'), Locale('en', 'US')],
 
-      //  TODO:[3] Titulo Sistema TCC
-      title: 'Sistema TCC',
+      // Nome na lista de apps abertos e na aba do navegador
+      title: 'SADE-IA',
       theme: EstilosApp.temaDoApp(),
       // Celular: as telas não ficam sob o relógio, a câmera e a barra de navegação
       builder: (context, tela) => AreaSeguraDoApp(child: tela!),

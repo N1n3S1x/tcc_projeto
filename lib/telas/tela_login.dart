@@ -116,7 +116,7 @@ class _TelaLoginState extends State<TelaLogin> {
 
                     // --- Títulos ---
                     const Text(
-                      "Sistema Escolar",
+                      "SADE IA",
                       style: TextStyle(
                         fontSize: 20,
                         fontWeight: FontWeight.bold,
