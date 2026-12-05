@@ -16,6 +16,7 @@ import 'package:sistema_tcc_final/utils/estilos_app.dart';
 import 'package:sistema_tcc_final/widgets/buttons/bortaoSair.dart';
 import 'package:sistema_tcc_final/widgets/navegador_telas.dart';
 import 'package:sistema_tcc_final/widgets/tabela.dart';
+import 'package:sistema_tcc_final/widgets/barra_superior.dart';
 
 // ============================================================================
 // 1. ESTRUTURA PRINCIPAL (Menu Lateral e TopBar)
@@ -339,79 +340,20 @@ class _TelaDiretoriaPrincipalState extends State<TelaDiretoriaPrincipal> {
   }
 
   Widget _construirTopBar({required bool isDesktop, required Diretoria dir}) {
-    return Container(
-      height: 70,
-      padding: const EdgeInsets.symmetric(horizontal: 24),
-      decoration: const BoxDecoration(
-        color: Colors.white,
-        border: Border(bottom: BorderSide(color: EstilosApp.border)),
-      ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Material(
-            color: Colors.white,
-            child: IconButton(
-              icon: const Icon(Icons.menu, color: EstilosApp.primary),
-              onPressed: () {
-                if (isDesktop) {
-                  setState(() => _isSidebarExpanded = !_isSidebarExpanded);
-                } else {
-                  _scaffoldKey.currentState?.openDrawer();
-                }
-              },
-            ),
-          ),
-          Text(
-            [
-              "Visão Geral do Sistema",
-              "Gerenciamento de Alunos",
-              "Gerenciamento de Professores",
-              "Calendário Escolar",
-            ][_abaSelecionada],
-            style: const TextStyle(
-              fontSize: 20,
-              fontWeight: FontWeight.bold,
-              color: EstilosApp.textDark,
-            ),
-          ),
-          Row(
-            children: [
-              if (isDesktop)
-                Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    Text(
-                      dir.nome ?? 'Diretor(a)',
-                      style: const TextStyle(
-                        fontWeight: FontWeight.bold,
-                        color: EstilosApp.textDark,
-                      ),
-                    ),
-                    const Text(
-                      "Direção",
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: EstilosApp.textDark,
-                      ),
-                    ),
-                  ],
-                ),
-              if (isDesktop) const SizedBox(width: 12),
-              CircleAvatar(
-                backgroundColor: EstilosApp.primary,
-                child: Text(
-                  dir.nome?.isNotEmpty == true
-                      ? dir.nome![0].toUpperCase()
-                      : "D",
-                  style: const TextStyle(color: Colors.white),
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
+    return BarraSuperior(
+      titulo: const [
+        "Visão Geral do Sistema",
+        "Gerenciamento de Alunos",
+        "Gerenciamento de Professores",
+        "Calendário Escolar",
+      ][_abaSelecionada],
+      desktop: isDesktop,
+      nome: dir.nome,
+      cargo: "Direção",
+      inicialPadrao: "D",
+      aoTocarMenu: () => isDesktop
+          ? setState(() => _isSidebarExpanded = !_isSidebarExpanded)
+          : _scaffoldKey.currentState?.openDrawer(),
     );
   }
 }
@@ -762,70 +704,83 @@ class _TelaDiretoriaState extends State<TelaDiretoria> {
                         padding: const EdgeInsets.only(bottom: 4.0),
                         // Rolagem lateral quando as turmas não cabem no cartão
                         child: LayoutBuilder(
-                          builder: (context, restricoes) =>
-                              SingleChildScrollView(
-                                scrollDirection: Axis.horizontal,
-                                child: ConstrainedBox(
-                                  constraints: BoxConstraints(
-                                    minWidth: restricoes.maxWidth,
-                                  ),
-                                  child: Row(
-                                    mainAxisAlignment:
-                                        MainAxisAlignment.spaceAround,
-                                    crossAxisAlignment: CrossAxisAlignment.end,
-                                    children: desempenho.entries.map((entry) {
-                                      String turma = entry.key;
-                                      double media = entry.value;
+                          builder: (context, restricoes) {
+                            // Valor em cima, turma (até 2 linhas) embaixo: com
+                            // letra grande sobra menos altura para a barra
+                            final escala = MediaQuery.textScalerOf(context);
+                            final textos =
+                                escala.scale(10) * 1.4 +
+                                escala.scale(12) * 1.4 * 2 +
+                                12;
+                            final alturaBarra =
+                                (restricoes.maxHeight - textos - 4).clamp(
+                                  24.0,
+                                  140.0,
+                                );
+                            return SingleChildScrollView(
+                              scrollDirection: Axis.horizontal,
+                              child: ConstrainedBox(
+                                constraints: BoxConstraints(
+                                  minWidth: restricoes.maxWidth,
+                                ),
+                                child: Row(
+                                  mainAxisAlignment:
+                                      MainAxisAlignment.spaceAround,
+                                  crossAxisAlignment: CrossAxisAlignment.end,
+                                  children: desempenho.entries.map((entry) {
+                                    String turma = entry.key;
+                                    double media = entry.value;
 
-                                      double alturaPercentual = (media / 10.0)
-                                          .clamp(0.0, 1.0);
+                                    double alturaPercentual = (media / 10.0)
+                                        .clamp(0.0, 1.0);
 
-                                      return SizedBox(
-                                        width: 64,
-                                        child: Column(
-                                          mainAxisAlignment:
-                                              MainAxisAlignment.end,
-                                          children: [
-                                            Text(
-                                              media.toStringAsFixed(1),
-                                              style: const TextStyle(
-                                                fontSize: 10,
-                                                color:
-                                                    EstilosApp.textoSecundario,
-                                                fontWeight: FontWeight.w500,
-                                              ),
+                                    return SizedBox(
+                                      width: 64,
+                                      child: Column(
+                                        mainAxisAlignment:
+                                            MainAxisAlignment.end,
+                                        children: [
+                                          Text(
+                                            media.toStringAsFixed(1),
+                                            style: const TextStyle(
+                                              fontSize: 10,
+                                              color: EstilosApp.textoSecundario,
+                                              fontWeight: FontWeight.w500,
                                             ),
-                                            const SizedBox(height: 2),
-                                            Container(
-                                              width: 32,
-                                              height: 140 * alturaPercentual,
-                                              decoration: const BoxDecoration(
-                                                color: EstilosApp.primary,
-                                                borderRadius:
-                                                    BorderRadius.vertical(
-                                                      top: Radius.circular(4),
-                                                    ),
-                                              ),
+                                          ),
+                                          const SizedBox(height: 2),
+                                          Container(
+                                            width: 32,
+                                            height:
+                                                alturaBarra * alturaPercentual,
+                                            decoration: const BoxDecoration(
+                                              color: EstilosApp.primary,
+                                              borderRadius:
+                                                  BorderRadius.vertical(
+                                                    top: Radius.circular(4),
+                                                  ),
                                             ),
-                                            const SizedBox(height: 8),
-                                            Text(
-                                              turma,
-                                              textAlign: TextAlign.center,
-                                              maxLines: 2,
-                                              overflow: TextOverflow.ellipsis,
-                                              style: const TextStyle(
-                                                fontSize: 12,
-                                                fontWeight: FontWeight.w500,
-                                                color: EstilosApp.textDark,
-                                              ),
+                                          ),
+                                          const SizedBox(height: 8),
+                                          Text(
+                                            turma,
+                                            textAlign: TextAlign.center,
+                                            maxLines: 2,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: const TextStyle(
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.w500,
+                                              color: EstilosApp.textDark,
                                             ),
-                                          ],
-                                        ),
-                                      );
-                                    }).toList(),
-                                  ),
+                                          ),
+                                        ],
+                                      ),
+                                    );
+                                  }).toList(),
                                 ),
                               ),
+                            );
+                          },
                         ),
                       ),
                     ],
@@ -885,38 +840,44 @@ class _TelaDiretoriaState extends State<TelaDiretoria> {
             child: Column(
               children: [
                 Expanded(
+                  // Uma coluna de largura igual por mês, alinhada ao nome do
+                  // mês embaixo; o número encolhe se não couber (celular)
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.end,
-                    mainAxisAlignment: MainAxisAlignment.spaceAround,
                     children: valoresMensais.asMap().entries.map((entry) {
                       int val = entry.value;
                       double alt = val / maxValor;
-                      return Column(
-                        mainAxisAlignment: MainAxisAlignment.end,
-                        children: [
-                          if (val > 0)
-                            Text(
-                              "$val",
-                              style: const TextStyle(
-                                fontSize: 10,
-                                color: EstilosApp.textoSecundario,
+                      return Expanded(
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.end,
+                          children: [
+                            if (val > 0)
+                              FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Text(
+                                  "$val",
+                                  style: const TextStyle(
+                                    fontSize: 10,
+                                    color: EstilosApp.textoSecundario,
+                                  ),
+                                ),
+                              ),
+                            const SizedBox(height: 2),
+                            Container(
+                              width: 10,
+                              height: 10,
+                              decoration: const BoxDecoration(
+                                color: EstilosApp.primary,
+                                shape: BoxShape.circle,
                               ),
                             ),
-                          const SizedBox(height: 2),
-                          Container(
-                            width: 10,
-                            height: 10,
-                            decoration: const BoxDecoration(
+                            Container(
+                              width: 3,
+                              height: (120 * alt),
                               color: EstilosApp.primary,
-                              shape: BoxShape.circle,
                             ),
-                          ),
-                          Container(
-                            width: 3,
-                            height: (120 * alt),
-                            color: EstilosApp.primary,
-                          ),
-                        ],
+                          ],
+                        ),
                       );
                     }).toList(),
                   ),
@@ -1094,12 +1055,16 @@ class _TelaDiretoriaState extends State<TelaDiretoria> {
                       ),
                     ),
                   ),
-                  Text(
-                    "${porNivel[nivel] ?? 0} (${percentual(porNivel[nivel] ?? 0)})",
-                    style: const TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.bold,
-                      color: EstilosApp.textDark,
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: Text(
+                      "${porNivel[nivel] ?? 0} (${percentual(porNivel[nivel] ?? 0)})",
+                      textAlign: TextAlign.right,
+                      style: const TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.bold,
+                        color: EstilosApp.textDark,
+                      ),
                     ),
                   ),
                 ],
@@ -1183,24 +1148,28 @@ class _TelaDiretoriaState extends State<TelaDiretoria> {
             ),
           ),
           const SizedBox(width: 12),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              Text(
-                count,
-                style: const TextStyle(
-                  fontWeight: FontWeight.bold,
-                  color: EstilosApp.textDark,
+          // Flexible: com letra grande o número quebra a linha em vez de estourar
+          Flexible(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Text(
+                  count,
+                  textAlign: TextAlign.right,
+                  style: const TextStyle(
+                    fontWeight: FontWeight.bold,
+                    color: EstilosApp.textDark,
+                  ),
                 ),
-              ),
-              Text(
-                percentage,
-                style: const TextStyle(
-                  fontSize: 12,
-                  color: EstilosApp.textoSecundario,
+                Text(
+                  percentage,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    color: EstilosApp.textoSecundario,
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ],
       ),
@@ -1303,22 +1272,15 @@ class _TelaDiretoriaState extends State<TelaDiretoria> {
                   if (i > 0) const Divider(height: 1, color: EstilosApp.border),
                   Padding(
                     padding: const EdgeInsets.all(14),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: CelulaPessoa(
-                            nome: texto(func['nome'], 'Sem nome'),
-                            detalhe: [
-                              texto(func['email'], ''),
-                              texto(func['telefone'], ''),
-                            ].where((t) => t.isNotEmpty).join(' · '),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        EtiquetaStatus.info(
-                          texto(func['perfil'], 'Funcionário'),
-                        ),
-                      ],
+                    child: CelulaPessoa(
+                      nome: texto(func['nome'], 'Sem nome'),
+                      detalhe: [
+                        texto(func['email'], ''),
+                        texto(func['telefone'], ''),
+                      ].where((t) => t.isNotEmpty).join(' · '),
+                      abaixo: EtiquetaStatus.info(
+                        texto(func['perfil'], 'Funcionário'),
+                      ),
                     ),
                   ),
                 ],

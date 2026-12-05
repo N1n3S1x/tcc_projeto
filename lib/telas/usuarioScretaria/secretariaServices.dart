@@ -7,7 +7,16 @@ import 'package:sistema_tcc_final/service/risco_evasao.dart';
 import 'package:sistema_tcc_final/service/texto.dart';
 
 class SecretariaServices {
-  final FirebaseFirestore _db = FirebaseFirestore.instance;
+  // late: só conecta quando usado (os testes de tela trocam o serviço)
+  late final FirebaseFirestore _db = FirebaseFirestore.instance;
+
+  /// Matrículas mais recentes, da mais nova para a mais antiga.
+  Stream<List<Map<String, dynamic>>> matriculasRecentes(int limite) => _db
+      .collection('matriculas')
+      .orderBy('data', descending: true)
+      .limit(limite)
+      .snapshots()
+      .map((consulta) => [for (final doc in consulta.docs) doc.data()]);
 
   // Registrar nova matrícula e criar o documento do aluno no Firestore
   Future<bool> matricularAluno({

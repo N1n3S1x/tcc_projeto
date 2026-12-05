@@ -19,6 +19,7 @@ import 'package:sistema_tcc_final/utils/estilos_app.dart';
 import 'package:sistema_tcc_final/widgets/buttons/bortaoSair.dart';
 import 'package:sistema_tcc_final/widgets/navegador_telas.dart';
 import 'package:sistema_tcc_final/widgets/tabela.dart';
+import 'package:sistema_tcc_final/widgets/barra_superior.dart';
 
 // ============================================================================
 // ESTRUTURA PRINCIPAL (Com StreamBuilder - Padrão TCC)
@@ -356,96 +357,24 @@ class _TelaProfessorState extends State<TelaProfessor> {
   }
 
   Widget _construirTopBar({required bool isDesktop, required Professor prof}) {
-    return Container(
-      height: 70,
-      padding: const EdgeInsets.symmetric(horizontal: 24),
-      decoration: const BoxDecoration(
-        color: Colors.white,
-        border: Border(bottom: BorderSide(color: EstilosApp.border)),
-      ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Material(
-            color: Colors.white,
-            child: Center(
-              child: Ink(
-                decoration: const ShapeDecoration(
-                  color: EstilosApp.superficieSuave,
-                  shape: CircleBorder(),
-                ),
-                child: IconButton(
-                  icon: const Icon(Icons.menu, color: EstilosApp.primary),
-                  onPressed: () {
-                    if (isDesktop) {
-                      setState(() => _isSidebarExpanded = !_isSidebarExpanded);
-                    } else {
-                      _scaffoldKey.currentState?.openDrawer();
-                    }
-                  },
-                ),
-              ),
-            ),
-          ),
-          Text(
-            [
-              "Lançar Notas",
-              "Lançar Atividades",
-              "Ocorrências",
-              "Frequência",
-              "Meu perfil",
-            ][_abaSelecionada],
-            style: const TextStyle(
-              fontSize: 20,
-              fontWeight: FontWeight.bold,
-              color: EstilosApp.textDark,
-            ),
-          ),
-          Row(
-            children: [
-              if (isDesktop)
-                Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    Text(
-                      prof.nome ?? 'P',
-                      style: const TextStyle(
-                        fontWeight: FontWeight.bold,
-                        color: EstilosApp.textDark,
-                      ),
-                    ),
-                    const Text(
-                      "Professor",
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: EstilosApp.textDark,
-                      ),
-                    ),
-                  ],
-                ),
-              if (isDesktop) const SizedBox(width: 12),
-              // O avatar também leva ao "Meu perfil"
-              Tooltip(
-                message: "Meu perfil",
-                child: InkWell(
-                  customBorder: const CircleBorder(),
-                  onTap: () => setState(() => _abaSelecionada = 4),
-                  child: CircleAvatar(
-                    backgroundColor: EstilosApp.primary,
-                    child: Text(
-                      prof.nome?.isNotEmpty == true
-                          ? prof.nome![0].toUpperCase()
-                          : "P",
-                      style: const TextStyle(color: Colors.white),
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
+    return BarraSuperior(
+      titulo: const [
+        "Lançar Notas",
+        "Lançar Atividades",
+        "Ocorrências",
+        "Frequência",
+        "Meu perfil",
+      ][_abaSelecionada],
+      desktop: isDesktop,
+      nome: prof.nome,
+      cargo: "Professor",
+      inicialPadrao: "P",
+      aoTocarMenu: () => isDesktop
+          ? setState(() => _isSidebarExpanded = !_isSidebarExpanded)
+          : _scaffoldKey.currentState?.openDrawer(),
+      // O avatar também leva ao "Meu perfil"
+      aoTocarAvatar: () => setState(() => _abaSelecionada = 4),
+      dicaAvatar: "Meu perfil",
     );
   }
 }

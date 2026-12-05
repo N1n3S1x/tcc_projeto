@@ -14,6 +14,7 @@ import 'package:sistema_tcc_final/utils/estilos_app.dart';
 import 'package:sistema_tcc_final/widgets/buttons/bortaoSair.dart';
 import 'package:sistema_tcc_final/widgets/navegador_telas.dart';
 import 'package:sistema_tcc_final/widgets/tabela.dart';
+import 'package:sistema_tcc_final/widgets/barra_superior.dart';
 
 String colecaoFuncionarios = 'funcionarios';
 
@@ -347,86 +348,19 @@ class _TelaSecretariaPrincipalState extends State<TelaSecretariaPrincipal> {
   }
 
   Widget _construirTopBar({required bool isDesktop, required Secretaria sec}) {
-    return Container(
-      height: 70,
-      padding: const EdgeInsets.symmetric(horizontal: 24),
-      decoration: const BoxDecoration(
-        color: Colors.white,
-        border: Border(bottom: BorderSide(color: EstilosApp.border)),
-      ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Material(
-            color: Colors.white,
-            child: Center(
-              child: Ink(
-                decoration: const ShapeDecoration(
-                  color: EstilosApp.superficieSuave,
-                  shape: CircleBorder(),
-                ),
-                child: IconButton(
-                  icon: const Icon(Icons.menu, color: EstilosApp.primary),
-                  onPressed: () {
-                    if (isDesktop) {
-                      setState(() => _isSidebarExpanded = !_isSidebarExpanded);
-                    } else {
-                      _scaffoldKey.currentState?.openDrawer();
-                    }
-                  },
-                ),
-              ),
-            ),
-          ),
-          Text(
-            [
-              "Gestão de Matrículas",
-              "Acesso dos Alunos",
-              "Professores",
-            ][_abaSelecionada],
-            style: const TextStyle(
-              fontSize: 20,
-              fontWeight: FontWeight.bold,
-              color: EstilosApp.textDark,
-            ),
-          ),
-          Row(
-            children: [
-              if (isDesktop)
-                Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    Text(
-                      sec.nome ?? 'Secretaria',
-                      style: const TextStyle(
-                        fontWeight: FontWeight.bold,
-                        color: EstilosApp.textDark,
-                      ),
-                    ),
-                    const Text(
-                      "Administração",
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: EstilosApp.textDark,
-                      ),
-                    ),
-                  ],
-                ),
-              if (isDesktop) const SizedBox(width: 12),
-              CircleAvatar(
-                backgroundColor: EstilosApp.primary,
-                child: Text(
-                  sec.nome?.isNotEmpty == true
-                      ? sec.nome![0].toUpperCase()
-                      : "S",
-                  style: const TextStyle(color: Colors.white),
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
+    return BarraSuperior(
+      titulo: const [
+        "Gestão de Matrículas",
+        "Acesso dos Alunos",
+        "Professores",
+      ][_abaSelecionada],
+      desktop: isDesktop,
+      nome: sec.nome,
+      cargo: "Administração",
+      inicialPadrao: "S",
+      aoTocarMenu: () => isDesktop
+          ? setState(() => _isSidebarExpanded = !_isSidebarExpanded)
+          : _scaffoldKey.currentState?.openDrawer(),
     );
   }
 }
@@ -436,14 +370,19 @@ class _TelaSecretariaPrincipalState extends State<TelaSecretariaPrincipal> {
 // ============================================================================
 class TelaSecretaria extends StatefulWidget {
   final String activeSection;
-  const TelaSecretaria({super.key, required this.activeSection});
+
+  /// Matrícula e lista de matrículas (os testes passam uma versão falsa).
+  final SecretariaServices? servico;
+
+  const TelaSecretaria({super.key, required this.activeSection, this.servico});
 
   @override
   State<TelaSecretaria> createState() => _TelaSecretariaState();
 }
 
 class _TelaSecretariaState extends State<TelaSecretaria> {
-  final SecretariaServices _secretariaService = SecretariaServices();
+  late final SecretariaServices _secretariaService =
+      widget.servico ?? SecretariaServices();
 
   // A CHAVE GLOBAL AGORA ESTÁ NO SÍTIO CERTO
   final _formKey = GlobalKey<FormState>();
@@ -460,11 +399,22 @@ class _TelaSecretariaState extends State<TelaSecretaria> {
   String? _studentClass;
   FaixaRenda? _faixaRenda; // null = família preferiu não informar
   bool _isSaving = false;
-  final BancoDados _banco = BancoDados();
+  // late: o banco só é aberto nas seções que o usam
+  late final BancoDados _banco = BancoDados();
 
   // Matrículas recentes: carrega 20 por vez (a escola pode ter milhares)
   static const int _passoMatriculas = 20;
   int _limiteMatriculas = _passoMatriculas;
+  Stream<List<Map<String, dynamic>>>? _matriculas;
+  int? _limiteDaLista;
+
+  Stream<List<Map<String, dynamic>>> get _listaDeMatriculas {
+    if (_matriculas == null || _limiteDaLista != _limiteMatriculas) {
+      _limiteDaLista = _limiteMatriculas;
+      _matriculas = _secretariaService.matriculasRecentes(_limiteMatriculas);
+    }
+    return _matriculas!;
+  }
 
   @override
   void dispose() {
@@ -498,9 +448,8 @@ class _TelaSecretariaState extends State<TelaSecretaria> {
             ),
             textButtonTheme: TextButtonThemeData(
               style: TextButton.styleFrom(
-                foregroundColor: const Color(
-                  0xFF5546FF,
-                ), // Cor dos botões Ok/Cancelar
+                foregroundColor:
+                    EstilosApp.primary, // Cor dos botões Ok/Cancelar
               ),
             ),
           ),
@@ -588,6 +537,7 @@ class _TelaSecretariaState extends State<TelaSecretaria> {
         const SizedBox(height: 8),
         DropdownButtonFormField<FaixaRenda?>(
           value: _faixaRenda,
+          isExpanded: true,
           decoration: InputDecoration(
             hintText: "Prefere não informar",
             border: OutlineInputBorder(
@@ -641,28 +591,38 @@ class _TelaSecretariaState extends State<TelaSecretaria> {
 
   // ================= 1. MATRÍCULAS =================
   Widget _buildMatriculasView() {
+    return LayoutBuilder(
+      builder: (context, limites) =>
+          _conteudoMatriculas(estreito: limites.maxWidth < 600),
+    );
+  }
+
+  Widget _conteudoMatriculas({required bool estreito}) {
+    // Celular: cada campo ocupa a linha toda (as larguras fixas estouravam)
+    double largura(double desejada) => estreito ? double.infinity : desejada;
     return SingleChildScrollView(
-      padding: const EdgeInsets.all(32),
+      padding: EdgeInsets.all(estreito ? 16 : 32),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
+          Text(
             "Matrículas",
             style: TextStyle(
-              fontSize: 28,
+              fontSize: estreito ? 24 : 28,
               fontWeight: FontWeight.bold,
-              color: EstilosApp.textDark,
+              color: EstilosApp.tituloCartao,
             ),
           ),
           const SizedBox(height: 4),
           const Text(
             "Registre novos alunos no sistema escolar",
-            style: TextStyle(color: EstilosApp.textDark),
+            style: TextStyle(color: EstilosApp.textoSecundario),
           ),
-          const SizedBox(height: 24),
+          SizedBox(height: estreito ? 16 : 24),
 
           Container(
-            padding: const EdgeInsets.all(24),
+            width: double.infinity,
+            padding: EdgeInsets.all(estreito ? 16 : 24),
             decoration: BoxDecoration(
               color: Colors.white,
               borderRadius: BorderRadius.circular(12),
@@ -692,7 +652,7 @@ class _TelaSecretariaState extends State<TelaSecretaria> {
                         runSpacing: 16,
                         children: [
                           SizedBox(
-                            width: 350,
+                            width: largura(350),
                             child: _buildTextField(
                               "Nome Completo do Aluno",
                               "Ex: João da Silva Santos",
@@ -709,7 +669,7 @@ class _TelaSecretariaState extends State<TelaSecretaria> {
                             ),
                           ),
                           SizedBox(
-                            width: 250,
+                            width: largura(250),
                             child: _buildTextField(
                               "CPF",
                               "000.000.000-00",
@@ -727,7 +687,7 @@ class _TelaSecretariaState extends State<TelaSecretaria> {
                           // Opcional: nem todo aluno tem e-mail. Fica nos dados
                           // privados e já vem preenchido ao gerar o acesso dele.
                           SizedBox(
-                            width: 350,
+                            width: largura(350),
                             child: _buildTextField(
                               "E-mail do Aluno (opcional)",
                               "Ex: joao.silva@email.com",
@@ -750,33 +710,30 @@ class _TelaSecretariaState extends State<TelaSecretaria> {
                         runSpacing: 16,
                         children: [
                           SizedBox(
-                            width: 250,
-                            child: SizedBox(
-                              width: 250,
-                              child: _buildTextField(
-                                "Data de Nascimento",
-                                "dd/mm/aaaa",
-                                _studentBirthDateController,
-                                readOnly:
-                                    true, // Impede que o teclado do celular abra
-                                onTap: () => _selecionarData(
-                                  context,
-                                ), // Abre o calendário ao clicar
-                                suffixIcon: const Icon(
-                                  Icons.calendar_today_outlined,
-                                  color: EstilosApp.primary,
-                                ),
-                                validator: (value) {
-                                  if (value == null || value.trim().isEmpty) {
-                                    return 'Data obrigatória';
-                                  }
-                                  return null;
-                                },
+                            width: largura(250),
+                            child: _buildTextField(
+                              "Data de Nascimento",
+                              "dd/mm/aaaa",
+                              _studentBirthDateController,
+                              readOnly:
+                                  true, // Impede que o teclado do celular abra
+                              onTap: () => _selecionarData(
+                                context,
+                              ), // Abre o calendário ao clicar
+                              suffixIcon: const Icon(
+                                Icons.calendar_today_outlined,
+                                color: EstilosApp.primary,
                               ),
+                              validator: (value) {
+                                if (value == null || value.trim().isEmpty) {
+                                  return 'Data obrigatória';
+                                }
+                                return null;
+                              },
                             ),
                           ),
                           SizedBox(
-                            width: 250,
+                            width: largura(250),
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
@@ -791,6 +748,7 @@ class _TelaSecretariaState extends State<TelaSecretaria> {
                                 const SizedBox(height: 8),
                                 DropdownButtonFormField<String>(
                                   value: _studentClass,
+                                  isExpanded: true,
                                   decoration: InputDecoration(
                                     hintText: "Selecione uma turma",
                                     border: OutlineInputBorder(
@@ -846,7 +804,7 @@ class _TelaSecretariaState extends State<TelaSecretaria> {
                         runSpacing: 16,
                         children: [
                           SizedBox(
-                            width: 350,
+                            width: largura(350),
                             child: _buildTextField(
                               "Nome do Responsável",
                               "Ex: Maria da Silva Santos",
@@ -863,7 +821,7 @@ class _TelaSecretariaState extends State<TelaSecretaria> {
                             ),
                           ),
                           SizedBox(
-                            width: 250,
+                            width: largura(250),
                             child: _buildTextField(
                               "Telefone de Contato",
                               "(00) 00000-0000",
@@ -880,7 +838,10 @@ class _TelaSecretariaState extends State<TelaSecretaria> {
                               },
                             ),
                           ),
-                          SizedBox(width: 350, child: _buildCampoFaixaRenda()),
+                          SizedBox(
+                            width: largura(350),
+                            child: _buildCampoFaixaRenda(),
+                          ),
                         ],
                       ),
                     ],
@@ -911,6 +872,7 @@ class _TelaSecretariaState extends State<TelaSecretaria> {
                     ),
                     style: ElevatedButton.styleFrom(
                       backgroundColor: EstilosApp.primary,
+                      minimumSize: estreito ? const Size.fromHeight(52) : null,
                       padding: const EdgeInsets.symmetric(
                         horizontal: 24,
                         vertical: 18,
@@ -927,12 +889,8 @@ class _TelaSecretariaState extends State<TelaSecretaria> {
           const SizedBox(height: 32),
 
           // TABELA DE MATRÍCULAS
-          StreamBuilder<QuerySnapshot>(
-            stream: FirebaseFirestore.instance
-                .collection('matriculas')
-                .orderBy('data', descending: true)
-                .limit(_limiteMatriculas)
-                .snapshots(),
+          StreamBuilder<List<Map<String, dynamic>>>(
+            stream: _listaDeMatriculas,
             builder: (context, snapshot) {
               const barra = BarraDaTabela(titulo: "Matrículas recentes");
               if (snapshot.connectionState == ConnectionState.waiting) {
@@ -950,11 +908,10 @@ class _TelaSecretariaState extends State<TelaSecretaria> {
                   ),
                 );
               }
-              final docs = snapshot.data?.docs ?? const [];
+              final docs = snapshot.data ?? const [];
               final temMais = docs.length >= _limiteMatriculas;
               final matriculas = [
-                for (final doc in docs)
-                  _Matricula.de(doc.data() as Map<String, dynamic>),
+                for (final dados in docs) _Matricula.de(dados),
               ];
               final carregarMais = temMais
                   ? RodapeDaTabela(
@@ -990,18 +947,11 @@ class _TelaSecretariaState extends State<TelaSecretaria> {
                               ),
                             Padding(
                               padding: const EdgeInsets.all(14),
-                              child: Row(
-                                children: [
-                                  Expanded(
-                                    child: CelulaPessoa(
-                                      nome: m.aluno,
-                                      detalhe:
-                                          "${m.turma} · Responsável: ${m.responsavel}",
-                                    ),
-                                  ),
-                                  const SizedBox(width: 8),
-                                  m.etiqueta(),
-                                ],
+                              child: CelulaPessoa(
+                                nome: m.aluno,
+                                detalhe:
+                                    "${m.turma} · Responsável: ${m.responsavel}",
+                                abaixo: m.etiqueta(),
                               ),
                             ),
                           ],
@@ -1090,6 +1040,7 @@ class _TelaSecretariaState extends State<TelaSecretaria> {
             hintText: hint,
             suffixIcon: suffixIcon, // APLICAÇÃO AQUI
             hintStyle: TextStyle(color: EstilosApp.textoDica),
+            errorMaxLines: 2,
             errorStyle: const TextStyle(
               color: EstilosApp.perigo,
               fontWeight: FontWeight.bold,

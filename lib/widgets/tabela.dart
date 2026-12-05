@@ -695,11 +695,16 @@ class CelulaPessoa extends StatelessWidget {
   final String? detalhe;
   final bool comAvatar;
 
+  /// Algo embaixo do nome (no celular, a etiqueta de status vai aqui em vez
+  /// de ficar ao lado, onde espremia o nome).
+  final Widget? abaixo;
+
   const CelulaPessoa({
     super.key,
     required this.nome,
     this.detalhe,
     this.comAvatar = true,
+    this.abaixo,
   });
 
   @override
@@ -711,6 +716,7 @@ class CelulaPessoa extends StatelessWidget {
         Text(
           nome,
           overflow: TextOverflow.ellipsis,
+          maxLines: abaixo == null ? 1 : 2,
           style: const TextStyle(
             fontWeight: FontWeight.w500,
             color: EstilosApp.tituloCartao,
@@ -721,21 +727,28 @@ class CelulaPessoa extends StatelessWidget {
           Text(
             detalhe!,
             overflow: TextOverflow.ellipsis,
+            maxLines: abaixo == null ? 1 : 2,
             style: const TextStyle(
               fontSize: 12,
               color: EstilosApp.textoSecundario,
             ),
           ),
         ],
+        if (abaixo != null) ...[const SizedBox(height: 6), abaixo!],
       ],
     );
     if (!comAvatar) return textos;
-    return Row(
-      children: [
-        AvatarIniciais(nome),
-        const SizedBox(width: 12),
-        Flexible(child: textos),
-      ],
+    // Coluna estreita demais: só o texto (o avatar é enfeite)
+    return LayoutBuilder(
+      builder: (context, limites) => limites.maxWidth < 120
+          ? textos
+          : Row(
+              children: [
+                AvatarIniciais(nome),
+                const SizedBox(width: 12),
+                Flexible(child: textos),
+              ],
+            ),
     );
   }
 }
