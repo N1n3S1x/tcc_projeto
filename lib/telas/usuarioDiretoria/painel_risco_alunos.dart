@@ -8,6 +8,7 @@ import 'package:sistema_tcc_final/service/perfis.dart';
 import 'package:sistema_tcc_final/service/risco_evasao.dart';
 import 'package:sistema_tcc_final/telas/usuarioDiretoria/ficha_aluno.dart';
 import 'package:sistema_tcc_final/utils/estilos_app.dart';
+import 'package:sistema_tcc_final/widgets/tabela.dart';
 
 // ============================================================================
 // ALUNOS E RISCO DE EVASÃO (núcleo do Sistema de Apoio à Decisão)
@@ -185,7 +186,7 @@ class _PainelRiscoAlunosState extends State<PainelRiscoAlunos> {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(mensagem),
-        backgroundColor: erro ? Colors.redAccent : Colors.green,
+        backgroundColor: erro ? EstilosApp.perigo : EstilosApp.sucesso,
       ),
     );
   }
@@ -366,7 +367,10 @@ class _PainelRiscoAlunosState extends State<PainelRiscoAlunos> {
               const Text(
                 "Evadido e Concluído são desfechos conhecidos: a IA aprende com eles. "
                 "Transferido não é evasão e não entra no treino.",
-                style: TextStyle(fontSize: 12, color: Colors.black54),
+                style: TextStyle(
+                  fontSize: 12,
+                  color: EstilosApp.textoSecundario,
+                ),
               ),
             ],
           ),
@@ -420,7 +424,9 @@ class _PainelRiscoAlunosState extends State<PainelRiscoAlunos> {
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (context, restricoes) {
+        // Tabela a partir de 900 px; abaixo disso, um cartão por aluno
         final largo = restricoes.maxWidth >= 900;
+        final comTurma = restricoes.maxWidth >= 1150;
         final margem = restricoes.maxWidth < 600 ? 16.0 : 32.0;
         return CustomScrollView(
           slivers: [
@@ -429,14 +435,15 @@ class _PainelRiscoAlunosState extends State<PainelRiscoAlunos> {
               sliver: SliverList(
                 delegate: SliverChildListDelegate([
                   _cabecalho(),
-                  const SizedBox(height: 16),
-                  _resumoNiveis(),
-                  const SizedBox(height: 16),
-                  _filtros(),
+                  ..._avisosDaContagem(),
+                  if (!largo) ...[
+                    const SizedBox(height: 16),
+                    _filtrosCelular(),
+                  ],
                 ]),
               ),
             ),
-            ..._resultados(largo, margem),
+            ..._resultados(largo, comTurma, margem),
           ],
         );
       },
@@ -463,13 +470,13 @@ class _PainelRiscoAlunosState extends State<PainelRiscoAlunos> {
                     style: TextStyle(
                       fontSize: 26,
                       fontWeight: FontWeight.bold,
-                      color: EstilosApp.textDark,
+                      color: EstilosApp.tituloCartao,
                     ),
                   ),
-                  SizedBox(height: 4),
+                  SizedBox(height: 6),
                   Text(
                     "Ordenados pelo risco calculado pela IA. A decisão é sempre da equipe pedagógica.",
-                    style: TextStyle(color: EstilosApp.textDark),
+                    style: TextStyle(color: EstilosApp.textoSecundario),
                   ),
                 ],
               ),
@@ -506,215 +513,252 @@ class _PainelRiscoAlunosState extends State<PainelRiscoAlunos> {
           const SizedBox(height: 12),
           Text(
             _descricaoModelo(_infoModelo!),
-            style: const TextStyle(fontSize: 12, color: Colors.black54),
+            style: const TextStyle(
+              fontSize: 12,
+              color: EstilosApp.textoSecundario,
+            ),
           ),
         ],
       ],
     );
   }
 
-  Widget _resumoNiveis() {
+  /// Todos · Alto · Médio · Baixo · Não calculado, com a contagem do servidor.
+  Widget _abasDeRisco({bool deslizar = false}) {
     final contagem = _contagem;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            for (final nivel in _ordemNivel)
-              FilterChip(
-                selected: _filtro.nivel == nivel,
-                avatar: Icon(nivel.icone, color: nivel.cor, size: 18),
-                label: Text(
-                  "${nivel.rotulo}: ${contagem?.porNivel[nivel] ?? '…'}",
-                ),
-                onSelected: _filtro.busca.isNotEmpty
-                    ? null
-                    : (marcado) => _mudarFiltro(
-                        _filtro.copiar(nivel: () => marcado ? nivel : null),
-                        recontar: false,
-                      ),
-              ),
-          ],
+    // Com busca ativa, a busca vale para todos os níveis
+    final travadas = _filtro.busca.isNotEmpty;
+    void escolher(NivelRisco? nivel) =>
+        _mudarFiltro(_filtro.copiar(nivel: () => nivel), recontar: false);
+    return AbasDeFiltro(
+      deslizar: deslizar,
+      abas: [
+        AbaDeFiltro(
+          chave: const ValueKey('aba-todos'),
+          rotulo: "Todos",
+          contagem: '${contagem?.total ?? '…'}',
+          selecionada: _filtro.nivel == null,
+          aoTocar: travadas ? null : () => escolher(null),
         ),
-        if ((contagem?.semSituacao ?? 0) > 0) ...[
-          const SizedBox(height: 8),
-          Text(
-            "${contagem!.semSituacao} aluno(s) sem situação de matrícula registrada (cadastros antigos) "
-            "não aparecem nesta lista. Use \"Recalcular riscos\" para corrigi-los.",
-            style: const TextStyle(fontSize: 12, color: Color(0xFFB45309)),
+        for (final nivel in _ordemNivel)
+          AbaDeFiltro(
+            chave: ValueKey('aba-${nivel.name}'),
+            rotulo: nivel.rotulo,
+            ponto: nivel.cor,
+            contagem: '${contagem?.porNivel[nivel] ?? '…'}',
+            selecionada: _filtro.nivel == nivel,
+            aoTocar: travadas ? null : () => escolher(nivel),
           ),
-        ],
-        if ((contagem?.semResultado ?? 0) > 0) ...[
-          const SizedBox(height: 8),
-          Text(
-            "${contagem!.semResultado} aluno(s) ainda sem resultado da IA (cadastros antigos). "
-            "Use \"Recalcular riscos\" para processá-los.",
-            style: const TextStyle(fontSize: 12, color: Colors.black54),
-          ),
-        ],
       ],
     );
   }
 
-  Widget _filtros() {
+  List<Widget> _avisosDaContagem() {
+    final contagem = _contagem;
+    return [
+      if ((contagem?.semSituacao ?? 0) > 0) ...[
+        const SizedBox(height: 12),
+        Text(
+          "${contagem!.semSituacao} aluno(s) sem situação de matrícula registrada (cadastros antigos) "
+          "não aparecem nesta lista. Use \"Recalcular riscos\" para corrigi-los.",
+          style: const TextStyle(fontSize: 12, color: EstilosApp.avisoTexto),
+        ),
+      ],
+      if ((contagem?.semResultado ?? 0) > 0) ...[
+        const SizedBox(height: 8),
+        Text(
+          "${contagem!.semResultado} aluno(s) ainda sem resultado da IA (cadastros antigos). "
+          "Use \"Recalcular riscos\" para processá-los.",
+          style: const TextStyle(
+            fontSize: 12,
+            color: EstilosApp.textoSecundario,
+          ),
+        ),
+      ],
+    ];
+  }
+
+  Widget _campoBuscaWidget() {
+    return TextField(
+      controller: _campoBusca,
+      decoration: InputDecoration(
+        prefixIcon: const Icon(Icons.search, size: 20),
+        hintText: "Buscar por nome ou matrícula",
+        helperText: _filtro.busca.isEmpty
+            ? null
+            : "A busca procura em todas as turmas e níveis",
+        isDense: true,
+        suffixIcon: _campoBusca.text.isEmpty
+            ? null
+            : IconButton(
+                tooltip: "Limpar busca",
+                icon: const Icon(Icons.clear),
+                onPressed: () {
+                  _campoBusca.clear();
+                  _atrasoBusca?.cancel();
+                  _mudarFiltro(_filtro.copiar(busca: ''), recontar: false);
+                },
+              ),
+      ),
+      onChanged: _aoDigitarBusca,
+    );
+  }
+
+  Widget _campoTurma() {
     final turmas = ['Todas', ..._turmas];
     final turma = _filtro.turma ?? 'Todas';
-    return Wrap(
-      spacing: 16,
-      runSpacing: 12,
-      crossAxisAlignment: WrapCrossAlignment.center,
+    return DropdownButtonFormField<String>(
+      value: turmas.contains(turma) ? turma : 'Todas',
+      isExpanded: true,
+      decoration: const InputDecoration(labelText: "Turma", isDense: true),
+      items: turmas
+          .map(
+            (t) => DropdownMenuItem(
+              value: t,
+              child: Text(t == 'Todas' ? 'Todas as turmas' : t),
+            ),
+          )
+          .toList(),
+      onChanged: (v) => _mudarFiltro(
+        _filtro.copiar(turma: () => v == null || v == 'Todas' ? null : v),
+      ),
+    );
+  }
+
+  Widget _caixaInativos() {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
       children: [
-        SizedBox(
-          width: 300,
-          child: TextField(
-            controller: _campoBusca,
-            decoration: InputDecoration(
-              prefixIcon: const Icon(Icons.search),
-              hintText: "Buscar por nome ou matrícula",
-              helperText: _filtro.busca.isEmpty
-                  ? null
-                  : "A busca procura em todas as turmas e níveis",
-              border: const OutlineInputBorder(),
-              isDense: true,
-              suffixIcon: _campoBusca.text.isEmpty
-                  ? null
-                  : IconButton(
-                      tooltip: "Limpar busca",
-                      icon: const Icon(Icons.clear),
-                      onPressed: () {
-                        _campoBusca.clear();
-                        _atrasoBusca?.cancel();
-                        _mudarFiltro(
-                          _filtro.copiar(busca: ''),
-                          recontar: false,
-                        );
-                      },
-                    ),
-            ),
-            onChanged: _aoDigitarBusca,
-          ),
+        Checkbox(
+          value: !_filtro.somenteAtivos,
+          onChanged: (v) =>
+              _mudarFiltro(_filtro.copiar(somenteAtivos: !(v ?? false))),
         ),
-        SizedBox(
-          width: 220,
-          child: DropdownButtonFormField<String>(
-            value: turmas.contains(turma) ? turma : 'Todas',
-            isExpanded: true,
-            decoration: const InputDecoration(
-              labelText: "Turma",
-              isDense: true,
-            ),
-            items: turmas
-                .map(
-                  (t) => DropdownMenuItem(
-                    value: t,
-                    child: Text(t == 'Todas' ? 'Todas as turmas' : t),
-                  ),
-                )
-                .toList(),
-            onChanged: (v) => _mudarFiltro(
-              _filtro.copiar(turma: () => v == null || v == 'Todas' ? null : v),
-            ),
+        // Flexible: o texto quebra a linha em telas estreitas (Android)
+        const Flexible(
+          child: Text(
+            "Mostrar evadidos, concluídos e transferidos",
+            style: TextStyle(fontSize: 13, color: EstilosApp.rotuloCampo),
           ),
-        ),
-        Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Checkbox(
-              value: !_filtro.somenteAtivos,
-              onChanged: (v) =>
-                  _mudarFiltro(_filtro.copiar(somenteAtivos: !(v ?? false))),
-            ),
-            // Flexible: o texto quebra a linha em telas estreitas (Android)
-            const Flexible(
-              child: Text("Mostrar evadidos, concluídos e transferidos"),
-            ),
-          ],
         ),
       ],
     );
   }
 
-  List<Widget> _resultados(bool largo, double margem) {
-    Widget caixa(Widget filho) => SliverToBoxAdapter(
-      child: Padding(
-        padding: EdgeInsets.fromLTRB(margem, 0, margem, margem),
-        child: filho,
-      ),
-    );
-
-    if (_carregando && _alunos.isEmpty) {
-      return [
-        caixa(
-          const Padding(
-            padding: EdgeInsets.all(32),
-            child: Center(
-              child: CircularProgressIndicator(color: EstilosApp.primary),
-            ),
-          ),
-        ),
-      ];
-    }
-    if (_erro != null) {
-      final indice = '$_erro'.contains('failed-precondition');
-      return [
-        caixa(
-          Column(
+  /// Barra de cima do cartão da tabela: abas à esquerda, filtros à direita.
+  Widget _barraDaTabela() {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
+      child: Wrap(
+        spacing: 16,
+        runSpacing: 12,
+        alignment: WrapAlignment.spaceBetween,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          _abasDeRisco(),
+          Wrap(
+            spacing: 12,
+            runSpacing: 8,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              Text(
-                indice
-                    ? "O banco ainda está criando o índice desta consulta (leva alguns minutos "
-                          "depois de publicar firestore.indexes.json). Tente de novo em instantes."
-                    : "Não foi possível carregar os alunos: $_erro",
-                textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: 12),
-              OutlinedButton(
-                onPressed: _recarregar,
-                child: const Text("Tentar de novo"),
-              ),
+              SizedBox(width: 280, child: _campoBuscaWidget()),
+              SizedBox(width: 200, child: _campoTurma()),
+              _caixaInativos(),
             ],
           ),
-        ),
-      ];
-    }
-    if (_alunos.isEmpty) {
-      return [
-        caixa(
-          const Padding(
-            padding: EdgeInsets.all(32),
-            child: Center(
-              child: Text(
-                "Nenhum aluno encontrado com esses filtros.",
-                style: TextStyle(color: Colors.grey),
-              ),
-            ),
+        ],
+      ),
+    );
+  }
+
+  /// Celular: busca, abas que deslizam e a turma, um abaixo do outro.
+  Widget _filtrosCelular() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _campoBuscaWidget(),
+        const SizedBox(height: 12),
+        _abasDeRisco(deslizar: true),
+        const SizedBox(height: 12),
+        _campoTurma(),
+        const SizedBox(height: 4),
+        _caixaInativos(),
+      ],
+    );
+  }
+
+  List<Widget> _resultados(bool largo, bool comTurma, double margem) {
+    final colunas = _colunasDaTabela(comTurma);
+
+    // Pedaço do cartão da tabela (desktop) ou bloco solto (celular)
+    Widget pedaco(Widget filho, {bool topo = false, bool base = false}) => largo
+        ? DecoratedBox(
+            decoration: decoracaoPedacoDaTabela(topo: topo, base: base),
+            child: filho,
+          )
+        : filho;
+    Widget caixa(Widget filho, {bool topo = false, bool base = false}) =>
+        SliverPadding(
+          padding: EdgeInsets.fromLTRB(margem, 0, margem, base ? margem : 0),
+          sliver: SliverToBoxAdapter(
+            child: pedaco(filho, topo: topo, base: base),
           ),
+        );
+
+    final topoDaTabela = [
+      if (largo)
+        caixa(
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _barraDaTabela(),
+              const Divider(height: 1, thickness: 1, color: EstilosApp.border),
+              if (_alunos.isNotEmpty && _erro == null)
+                CabecalhoTabela(colunas: colunas),
+            ],
+          ),
+          topo: true,
         ),
-      ];
+    ];
+
+    Widget? aviso;
+    if (_carregando && _alunos.isEmpty) {
+      aviso = const Padding(
+        padding: EdgeInsets.all(32),
+        child: Center(
+          child: CircularProgressIndicator(color: EstilosApp.primary),
+        ),
+      );
+    } else if (_erro != null) {
+      final indice = '$_erro'.contains('failed-precondition');
+      aviso = AvisoDaTabela(
+        indice
+            ? "O banco ainda está criando o índice desta consulta (leva alguns minutos "
+                  "depois de publicar firestore.indexes.json). Tente de novo em instantes."
+            : "Não foi possível carregar os alunos: $_erro",
+        acao: OutlinedButton(
+          onPressed: _recarregar,
+          child: const Text("Tentar de novo"),
+        ),
+      );
+    } else if (_alunos.isEmpty) {
+      aviso = const AvisoDaTabela("Nenhum aluno encontrado com esses filtros.");
+    }
+    if (aviso != null) {
+      return [...topoDaTabela, caixa(aviso, base: true)];
     }
 
     return [
-      if (largo)
-        SliverPadding(
-          padding: EdgeInsets.symmetric(horizontal: margem),
-          sliver: const SliverToBoxAdapter(child: _CabecalhoTabela()),
-        ),
+      ...topoDaTabela,
       SliverPadding(
         padding: EdgeInsets.fromLTRB(margem, 0, margem, margem),
         sliver: SliverList.builder(
           itemCount: _alunos.length + 1,
           itemBuilder: (context, i) {
-            if (i == _alunos.length) return _rodape();
+            if (i == _alunos.length) return pedaco(_rodape(), base: true);
             final aluno = _alunos[i];
             return largo
-                ? _LinhaAluno(
-                    aluno: aluno,
-                    ocupado: _processando,
-                    aoVerDetalhes: () => _abrirFicha(aluno),
-                    aoAlterarSituacao: () => _alterarSituacao(aluno),
-                  )
+                ? _linhaAluno(aluno, colunas, comTurma)
                 : _CartaoAluno(
                     aluno: aluno,
                     ocupado: _processando,
@@ -727,6 +771,60 @@ class _PainelRiscoAlunosState extends State<PainelRiscoAlunos> {
     ];
   }
 
+  List<ColunaTabela> _colunasDaTabela(bool comTurma) => [
+    const ColunaTabela("Aluno", flex: 4),
+    if (comTurma) const ColunaTabela("Turma", flex: 2),
+    const ColunaTabela("Frequência", flex: 3),
+    const ColunaTabela("Média", largura: 80, numerica: true),
+    const ColunaTabela("Risco (IA)", flex: 4),
+    const ColunaTabela("Situação", flex: 2),
+    const ColunaTabela("Ações", largura: 112, numerica: true),
+  ];
+
+  Widget _linhaAluno(Aluno aluno, List<ColunaTabela> colunas, bool comTurma) {
+    final ocupado = _processando;
+    final detalhe = [
+      "Matrícula ${aluno.getMatricula}",
+      if (!comTurma) aluno.turma,
+    ].join(' · ');
+    return LinhaTabela(
+      colunas: colunas,
+      bordasLaterais: true,
+      aoTocar: ocupado ? null : () => _abrirFicha(aluno),
+      celulas: [
+        CelulaPessoa(
+          nome: aluno.getNomeCompleto,
+          detalhe: '$detalhe${_textoIntervencoes(aluno)}',
+        ),
+        if (comTurma)
+          Text(
+            aluno.turma,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(color: EstilosApp.rotuloCampo),
+          ),
+        BarraFrequencia(aluno.getFrequencia),
+        TextoNota(aluno.mediaGeral, peso: FontWeight.w600),
+        EtiquetaRisco(nivel: aluno.nivelRisco, risco: aluno.getRiscoEvasao),
+        PontoStatus.matricula(aluno.statusMatricula),
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            AcaoDaLinha(
+              icone: Icons.description_outlined,
+              dica: "Abrir ficha do aluno",
+              aoTocar: ocupado ? null : () => _abrirFicha(aluno),
+            ),
+            AcaoDaLinha(
+              icone: Icons.edit_outlined,
+              dica: "Alterar situação",
+              aoTocar: ocupado ? null : () => _alterarSituacao(aluno),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
   Widget _rodape() {
     if (_temMais && !_carregandoMais) {
       // Chegou ao fim do que está carregado: busca a próxima página
@@ -734,21 +832,25 @@ class _PainelRiscoAlunosState extends State<PainelRiscoAlunos> {
         if (mounted) _carregarMais();
       });
     }
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 16),
-      child: Center(
-        child: _temMais
-            ? const SizedBox(
+    final total = _filtro.nivel == null
+        ? _contagem?.total
+        : _contagem?.porNivel[_filtro.nivel];
+    return _temMais
+        ? const Padding(
+            padding: EdgeInsets.symmetric(vertical: 16),
+            child: Center(
+              child: SizedBox(
                 width: 24,
                 height: 24,
                 child: CircularProgressIndicator(strokeWidth: 2),
-              )
-            : Text(
-                "${_alunos.length} aluno(s) listado(s)",
-                style: const TextStyle(fontSize: 12, color: Colors.black54),
               ),
-      ),
-    );
+            ),
+          )
+        : RodapeDaTabela(
+            texto: total != null && _filtro.busca.isEmpty
+                ? "Mostrando ${_alunos.length} de $total aluno(s)"
+                : "${_alunos.length} aluno(s) listado(s)",
+          );
   }
 
   String _descricaoModelo(Map<String, dynamic> info) {
@@ -768,158 +870,14 @@ class _PainelRiscoAlunosState extends State<PainelRiscoAlunos> {
 }
 
 // ---------------------------------------------------------------------------
-// Linhas da lista: tabela em telas largas (desktop/web), cartões no celular
+// Celular: um cartão por aluno
 // ---------------------------------------------------------------------------
-const _borda = BorderSide(color: EstilosApp.border);
-const _estiloTitulo = TextStyle(
-  fontWeight: FontWeight.bold,
-  color: EstilosApp.textDark,
-);
-
 /// Mostra na lista quem já recebeu alguma ação da escola.
 String _textoIntervencoes(Aluno aluno) => switch (aluno.totalIntervencoes) {
   0 => '',
   1 => ' · 1 intervenção',
   final n => ' · $n intervenções',
 };
-
-class _CabecalhoTabela extends StatelessWidget {
-  const _CabecalhoTabela();
-
-  @override
-  Widget build(BuildContext context) {
-    Widget celula(String texto, int flex, {bool direita = false}) => Expanded(
-      flex: flex,
-      child: Text(
-        texto,
-        style: _estiloTitulo,
-        textAlign: direita ? TextAlign.right : TextAlign.left,
-      ),
-    );
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-      decoration: const BoxDecoration(
-        color: Color(0xFFF8FAFC),
-        border: Border.fromBorderSide(_borda),
-        borderRadius: BorderRadius.vertical(top: Radius.circular(12)),
-      ),
-      child: Row(
-        children: [
-          celula("Aluno", 3),
-          celula("Turma", 2),
-          celula("Frequência", 1, direita: true),
-          celula("Média", 1, direita: true),
-          const SizedBox(width: 24),
-          celula("Risco (IA)", 2),
-          celula("Situação", 1),
-          const SizedBox(width: 96, child: Text("Ações", style: _estiloTitulo)),
-        ],
-      ),
-    );
-  }
-}
-
-class _LinhaAluno extends StatelessWidget {
-  final Aluno aluno;
-  final bool ocupado;
-  final VoidCallback aoVerDetalhes;
-  final VoidCallback aoAlterarSituacao;
-
-  const _LinhaAluno({
-    required this.aluno,
-    required this.ocupado,
-    required this.aoVerDetalhes,
-    required this.aoAlterarSituacao,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: Colors.white,
-      child: InkWell(
-        onTap: ocupado ? null : aoVerDetalhes,
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-          decoration: const BoxDecoration(
-            border: Border(left: _borda, right: _borda, bottom: _borda),
-          ),
-          child: Row(
-            children: [
-              Expanded(
-                flex: 3,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      aluno.getNomeCompleto,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontWeight: FontWeight.w500),
-                    ),
-                    Text(
-                      "Matrícula ${aluno.getMatricula}${_textoIntervencoes(aluno)}",
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 12,
-                        color: Colors.black54,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              Expanded(
-                flex: 2,
-                child: Text(aluno.turma, overflow: TextOverflow.ellipsis),
-              ),
-              Expanded(
-                flex: 1,
-                child: Text(
-                  formatarPercentual(aluno.getFrequencia),
-                  textAlign: TextAlign.right,
-                ),
-              ),
-              Expanded(
-                flex: 1,
-                child: Text(
-                  formatarNota(aluno.mediaGeral),
-                  textAlign: TextAlign.right,
-                ),
-              ),
-              const SizedBox(width: 24),
-              Expanded(
-                flex: 2,
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: EtiquetaRisco(
-                    nivel: aluno.nivelRisco,
-                    risco: aluno.getRiscoEvasao,
-                  ),
-                ),
-              ),
-              Expanded(flex: 1, child: Text(aluno.statusMatricula)),
-              SizedBox(
-                width: 96,
-                child: Row(
-                  children: [
-                    IconButton(
-                      tooltip: "Abrir ficha do aluno",
-                      icon: const Icon(Icons.info_outline),
-                      onPressed: ocupado ? null : aoVerDetalhes,
-                    ),
-                    IconButton(
-                      tooltip: "Alterar situação",
-                      icon: const Icon(Icons.edit_note),
-                      onPressed: ocupado ? null : aoAlterarSituacao,
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
 
 class _CartaoAluno extends StatelessWidget {
   final Aluno aluno;
@@ -936,72 +894,77 @@ class _CartaoAluno extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const estiloInfo = TextStyle(fontSize: 13, color: EstilosApp.textDark);
-    return Card(
-      margin: const EdgeInsets.only(bottom: 8),
-      color: Colors.white,
-      elevation: 0,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
-        side: _borda,
-      ),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(12),
-        onTap: ocupado ? null : aoVerDetalhes,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(12, 12, 4, 4),
-          child: Column(
+    return CartaoDaLista(
+      aoTocar: ocupado ? null : aoVerDetalhes,
+      espaco: const EdgeInsets.fromLTRB(14, 14, 14, 4),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                aluno.getNomeCompleto,
-                style: const TextStyle(fontWeight: FontWeight.w600),
-              ),
-              Text(
-                "Matrícula ${aluno.getMatricula} · ${aluno.turma}${_textoIntervencoes(aluno)}",
-                style: const TextStyle(fontSize: 12, color: Colors.black54),
-              ),
-              const SizedBox(height: 8),
-              EtiquetaRisco(
-                nivel: aluno.nivelRisco,
-                risco: aluno.getRiscoEvasao,
-              ),
-              const SizedBox(height: 8),
-              Wrap(
-                spacing: 16,
-                runSpacing: 4,
-                children: [
-                  Text(
-                    "Frequência ${formatarPercentual(aluno.getFrequencia)}",
-                    style: estiloInfo,
-                  ),
-                  Text(
-                    "Média ${formatarNota(aluno.mediaGeral)}",
-                    style: estiloInfo,
-                  ),
-                  Text(aluno.statusMatricula, style: estiloInfo),
-                ],
-              ),
-              Align(
-                alignment: Alignment.centerRight,
-                child: Wrap(
+              AvatarIniciais(aluno.getNomeCompleto, tamanho: 40),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    TextButton.icon(
-                      onPressed: ocupado ? null : aoVerDetalhes,
-                      icon: const Icon(Icons.info_outline, size: 18),
-                      label: const Text("Ficha"),
+                    Text(
+                      aluno.getNomeCompleto,
+                      style: const TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w600,
+                        color: EstilosApp.tituloCartao,
+                      ),
                     ),
-                    TextButton.icon(
-                      onPressed: ocupado ? null : aoAlterarSituacao,
-                      icon: const Icon(Icons.edit_note, size: 18),
-                      label: const Text("Situação"),
+                    const SizedBox(height: 2),
+                    Text(
+                      "Matrícula ${aluno.getMatricula} · ${aluno.turma}${_textoIntervencoes(aluno)}",
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: EstilosApp.textoSecundario,
+                      ),
                     ),
                   ],
                 ),
               ),
+              const SizedBox(width: 8),
+              EtiquetaRisco(
+                nivel: aluno.nivelRisco,
+                risco: aluno.getRiscoEvasao,
+                votosAbaixo: true,
+              ),
             ],
           ),
-        ),
+          const SizedBox(height: 12),
+          FaixaDeDados([
+            ("Frequência", FrequenciaEmBloco(aluno.getFrequencia)),
+            (
+              "Média",
+              TextoNota(aluno.mediaGeral, tamanho: 15, peso: FontWeight.w600),
+            ),
+            ("Situação", PontoStatus.matricula(aluno.statusMatricula)),
+          ]),
+          const SizedBox(height: 8),
+          const Divider(height: 1, thickness: 1, color: EstilosApp.border),
+          // Wrap: com letra grande o segundo botão desce para a linha de baixo
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            children: [
+              TextButton(
+                onPressed: ocupado ? null : aoVerDetalhes,
+                child: const Text("Abrir ficha"),
+              ),
+              TextButton(
+                onPressed: ocupado ? null : aoAlterarSituacao,
+                style: TextButton.styleFrom(
+                  foregroundColor: EstilosApp.rotuloCampo,
+                ),
+                child: const Text("Alterar situação"),
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }

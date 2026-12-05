@@ -1,9 +1,12 @@
+import 'dart:async';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:sistema_tcc_final/service/perfis.dart';
 import 'package:sistema_tcc_final/service/sessao.dart';
+import 'package:sistema_tcc_final/telas/recuperar_senha.dart';
 import 'package:sistema_tcc_final/telas/tela_trocar_senha.dart';
 import 'package:sistema_tcc_final/telas/usuarioAluno/tela_aluno.dart';
 import 'package:sistema_tcc_final/telas/usuarioDiretoria/tela_diretoria.dart';
@@ -11,6 +14,7 @@ import 'package:sistema_tcc_final/telas/usuarioProfessor/tela_Professor.dart';
 import 'package:sistema_tcc_final/telas/usuarioScretaria/tela_secretaria.dart';
 // Certifique-se de que os caminhos para seus widgets antigos estão corretos
 import '../widgets/navegador_telas.dart';
+import 'package:sistema_tcc_final/utils/estilos_app.dart';
 
 /// Mensagem para o usuário a partir do código de erro do Firebase Auth (os
 /// códigos são os mesmos em web, Android e Windows).
@@ -69,7 +73,7 @@ class _TelaLoginState extends State<TelaLogin> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFEEF2FF),
+      backgroundColor: EstilosApp.primariaSuave,
       body: Center(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(24),
@@ -82,7 +86,7 @@ class _TelaLoginState extends State<TelaLogin> {
                 borderRadius: BorderRadius.circular(16),
                 boxShadow: [
                   BoxShadow(
-                    color: Colors.black.withAlpha(13), // 0.05 * 255 = 13
+                    color: EstilosApp.cardShadow,
                     blurRadius: 20,
                     offset: const Offset(0, 10),
                   ),
@@ -99,7 +103,7 @@ class _TelaLoginState extends State<TelaLogin> {
                       width: 64,
                       height: 64,
                       decoration: const BoxDecoration(
-                        color: Color(0xFF4F46E5),
+                        color: EstilosApp.primary,
                         shape: BoxShape.circle,
                       ),
                       child: const Icon(
@@ -116,13 +120,16 @@ class _TelaLoginState extends State<TelaLogin> {
                       style: TextStyle(
                         fontSize: 20,
                         fontWeight: FontWeight.bold,
-                        color: Color(0xFF1F2937),
+                        color: EstilosApp.tituloCartao,
                       ),
                     ),
                     const SizedBox(height: 8),
                     const Text(
                       "Faça login para acessar o sistema",
-                      style: TextStyle(fontSize: 14, color: Color(0xFF6B7280)),
+                      style: TextStyle(
+                        fontSize: 14,
+                        color: EstilosApp.textoSecundario,
+                      ),
                     ),
                     const SizedBox(height: 24),
 
@@ -144,20 +151,20 @@ class _TelaLoginState extends State<TelaLogin> {
                     // Row(
                     //   children: [
                     //     const Expanded(
-                    //       child: Divider(color: Color(0xFFE5E7EB)),
+                    //       child: Divider(color: EstilosApp.border),
                     //     ),
                     //     Padding(
                     //       padding: const EdgeInsets.symmetric(horizontal: 10),
                     //       child: Text(
                     //         "ou",
                     //         style: TextStyle(
-                    //           color: Colors.grey[400],
+                    //           color: EstilosApp.textoDica,
                     //           fontSize: 14,
                     //         ),
                     //       ),
                     //     ),
                     //     const Expanded(
-                    //       child: Divider(color: Color(0xFFE5E7EB)),
+                    //       child: Divider(color: EstilosApp.border),
                     //     ),
                     //   ],
                     // ),
@@ -170,7 +177,7 @@ class _TelaLoginState extends State<TelaLogin> {
                         "Email",
                         style: TextStyle(
                           fontWeight: FontWeight.w500,
-                          color: Color(0xFF374151),
+                          color: EstilosApp.rotuloCampo,
                         ),
                       ),
                     ),
@@ -199,7 +206,7 @@ class _TelaLoginState extends State<TelaLogin> {
                         "Senha",
                         style: TextStyle(
                           fontWeight: FontWeight.w500,
-                          color: Color(0xFF374151),
+                          color: EstilosApp.rotuloCampo,
                         ),
                       ),
                     ),
@@ -219,7 +226,21 @@ class _TelaLoginState extends State<TelaLogin> {
                         return null;
                       },
                     ),
-                    const SizedBox(height: 24),
+
+                    // --- Esqueci minha senha ---
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: TextButton(
+                        onPressed: _isLoading
+                            ? null
+                            : () => abrirRecuperacaoDeSenha(
+                                context,
+                                emailInicial: _emailController.text,
+                              ),
+                        child: const Text("Esqueci minha senha"),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
 
                     // --- Botão Entrar ---
                     SizedBox(
@@ -246,7 +267,7 @@ class _TelaLoginState extends State<TelaLogin> {
                                 }
                               },
                         style: ElevatedButton.styleFrom(
-                          backgroundColor: const Color(0xFF4F46E5),
+                          backgroundColor: EstilosApp.primary,
                           foregroundColor: Colors.white,
                           elevation: 0,
                           shape: RoundedRectangleBorder(
@@ -276,14 +297,14 @@ class _TelaLoginState extends State<TelaLogin> {
                     // Só em `flutter run`: a versão publicada não traz estas senhas
                     if (kDebugMode) ...[
                       const SizedBox(height: 32),
-                      const Divider(color: Color(0xFFE5E7EB)),
+                      const Divider(color: EstilosApp.border),
                       const SizedBox(height: 24),
                       const Align(
                         alignment: Alignment.centerLeft,
                         child: Text(
                           "Preenchimento rápido (Teste):",
                           style: TextStyle(
-                            color: Color(0xFF6B7280),
+                            color: EstilosApp.textoSecundario,
                             fontSize: 14,
                           ),
                         ),
@@ -325,28 +346,28 @@ class _TelaLoginState extends State<TelaLogin> {
   InputDecoration _inputDecoration(String hint) {
     return InputDecoration(
       hintText: hint,
-      hintStyle: TextStyle(color: Colors.grey[400]),
+      hintStyle: TextStyle(color: EstilosApp.textoDica),
       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(8),
-        borderSide: BorderSide(color: Colors.grey[300]!),
+        borderSide: BorderSide(color: EstilosApp.bordaCampo),
       ),
       enabledBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(8),
-        borderSide: BorderSide(color: Colors.grey[300]!),
+        borderSide: BorderSide(color: EstilosApp.bordaCampo),
       ),
       focusedBorder: const OutlineInputBorder(
         borderRadius: BorderRadius.all(Radius.circular(8)),
-        borderSide: BorderSide(color: Color(0xFF4F46E5)),
+        borderSide: BorderSide(color: EstilosApp.primary),
       ),
       // Estilo da mensagem de erro (vermelho)
       errorBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(8),
-        borderSide: const BorderSide(color: Colors.red),
+        borderSide: const BorderSide(color: EstilosApp.perigo),
       ),
       focusedErrorBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(8),
-        borderSide: const BorderSide(color: Colors.red, width: 2),
+        borderSide: const BorderSide(color: EstilosApp.perigo, width: 2),
       ),
     );
   }
@@ -355,7 +376,7 @@ class _TelaLoginState extends State<TelaLogin> {
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: const Color(0xFFF9FAFB),
+        color: EstilosApp.superficieSuave,
         borderRadius: BorderRadius.circular(8),
       ),
       child: Row(
@@ -368,13 +389,16 @@ class _TelaLoginState extends State<TelaLogin> {
                 email,
                 style: const TextStyle(
                   fontSize: 14,
-                  color: Color(0xFF374151),
+                  color: EstilosApp.rotuloCampo,
                   fontWeight: FontWeight.w500,
                 ),
               ),
               Text(
                 funcao,
-                style: const TextStyle(fontSize: 13, color: Color(0xFF6B7280)),
+                style: const TextStyle(
+                  fontSize: 13,
+                  color: EstilosApp.textoSecundario,
+                ),
               ),
             ],
           ),
@@ -390,7 +414,7 @@ class _TelaLoginState extends State<TelaLogin> {
             child: const Text(
               "Usar",
               style: TextStyle(
-                color: Color(0xFF4F46E5),
+                color: EstilosApp.primary,
                 fontWeight: FontWeight.bold,
               ),
             ),
@@ -402,7 +426,7 @@ class _TelaLoginState extends State<TelaLogin> {
 
   void _mostrarErro(BuildContext context, String mensagem) {
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(mensagem), backgroundColor: Colors.redAccent),
+      SnackBar(content: Text(mensagem), backgroundColor: EstilosApp.perigo),
     );
   }
 
@@ -441,6 +465,16 @@ class _TelaLoginState extends State<TelaLogin> {
       if (docSnapshot.exists) {
         var userData = docSnapshot.data() as Map<String, dynamic>;
         String tipoPerfil = perfilCanonico(userData['perfil']) ?? 'aluno';
+        // Troca de e-mail confirmada pelo link: o cadastro passa a ter o novo
+        unawaited(
+          sincronizarEmailDaConta(
+            banco: db,
+            uid: uidUsuario,
+            emailDaConta: userCredential.user!.email,
+            cadastro: userData,
+            ehAluno: tipoPerfil == perfilAluno,
+          ),
+        );
 
         print(
           "6. Perfil encontrado: $tipoPerfil. Redirecionando...",

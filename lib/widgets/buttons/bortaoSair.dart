@@ -42,7 +42,7 @@ class BotaoSair1 extends StatelessWidget {
           ),
         ),
         style: ElevatedButton.styleFrom(
-          backgroundColor: EstilosApp.primaryRed,
+          backgroundColor: EstilosApp.perigo,
           foregroundColor: Colors.white,
           elevation: 0,
           shape: RoundedRectangleBorder(

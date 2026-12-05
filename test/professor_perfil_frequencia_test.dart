@@ -9,6 +9,7 @@ import 'package:sistema_tcc_final/telas/usuarioProfessor/acoes/professorServices
     show Presenca;
 import 'package:sistema_tcc_final/telas/usuarioProfessor/historico_frequencia_view.dart';
 import 'package:sistema_tcc_final/telas/usuarioProfessor/perfil_professor_view.dart';
+import 'package:sistema_tcc_final/utils/estilos_app.dart';
 
 const _desktop = Size(1280, 900);
 const _celular = Size(390, 844);
@@ -17,7 +18,12 @@ Future<void> _mostrar(WidgetTester tester, Widget tela, Size tamanho) async {
   tester.view.physicalSize = tamanho;
   tester.view.devicePixelRatio = 1.0;
   addTearDown(tester.view.reset);
-  await tester.pumpWidget(MaterialApp(home: Scaffold(body: tela)));
+  await tester.pumpWidget(
+    MaterialApp(
+      theme: EstilosApp.temaDoApp(),
+      home: Scaffold(body: tela),
+    ),
+  );
   await tester.pumpAndSettle();
 }
 
@@ -239,6 +245,39 @@ void main() {
         expect(tester.takeException(), isNull);
       });
     }
+
+    testWidgets('por aluno: clicar no título ordena pela frequência', (
+      tester,
+    ) async {
+      await _mostrar(
+        tester,
+        SingleChildScrollView(
+          child: HistoricoFrequencia(
+            fonte: _FonteFalsa(_tresAulas()),
+            turma: '9º Ano A',
+            disciplina: 'Matemática',
+            aoCorrigir: (_) {},
+          ),
+        ),
+        _desktop,
+      );
+      await tester.tap(find.text('Por aluno'));
+      await tester.pumpAndSettle();
+      double y(String nome) => tester.getTopLeft(find.text(nome)).dy;
+
+      // Começa pelo nome
+      expect(y('Ana Souza'), lessThan(y('Bruno Lima')));
+
+      await tester.tap(find.text('FREQUÊNCIA'));
+      await tester.pumpAndSettle();
+      // Menor frequência primeiro: quem precisa de atenção aparece em cima
+      expect(y('Aluno não encontrado'), lessThan(y('Bruno Lima'))); // 0%
+      expect(y('Bruno Lima'), lessThan(y('Ana Souza'))); // 33% < 100%
+
+      await tester.tap(find.text('FREQUÊNCIA'));
+      await tester.pumpAndSettle();
+      expect(y('Ana Souza'), lessThan(y('Bruno Lima')));
+    });
 
     testWidgets('abre a aula e leva para corrigir aquele dia', (tester) async {
       DateTime? corrigir;

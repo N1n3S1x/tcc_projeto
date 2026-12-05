@@ -3,10 +3,11 @@ import 'package:flutter/material.dart';
 import 'package:sistema_tcc_final/api/api_ia.dart';
 import 'package:sistema_tcc_final/service/Model/aluno/aluno.dart';
 import 'package:sistema_tcc_final/service/Model/professor/professor.dart';
-import 'package:sistema_tcc_final/service/risco_evasao.dart';
 import 'package:sistema_tcc_final/telas/usuarioProfessor/acoes/professorServices.dart';
 import 'package:sistema_tcc_final/telas/usuarioProfessor/historico_frequencia_view.dart';
+import 'package:sistema_tcc_final/telas/usuarioProfessor/listas_celular.dart';
 import 'package:sistema_tcc_final/utils/estilos_app.dart';
+import 'package:sistema_tcc_final/widgets/tabela.dart';
 
 // ============================================================================
 // TELA 4: FREQUÊNCIA (chamada por aula — alimenta o cálculo de risco)
@@ -131,7 +132,7 @@ class _FrequenciaViewState extends State<FrequenciaView>
     mensageiro.showSnackBar(
       SnackBar(
         content: Text(mensagem),
-        backgroundColor: salvo ? Colors.green : Colors.red,
+        backgroundColor: salvo ? EstilosApp.sucesso : EstilosApp.perigo,
       ),
     );
     if (salvo) {
@@ -148,7 +149,7 @@ class _FrequenciaViewState extends State<FrequenciaView>
         '${_data.day.toString().padLeft(2, '0')}/${_data.month.toString().padLeft(2, '0')}/${_data.year}';
 
     return SingleChildScrollView(
-      padding: const EdgeInsets.all(32),
+      padding: EdgeInsets.all(margemDaTela(context)),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -157,12 +158,13 @@ class _FrequenciaViewState extends State<FrequenciaView>
             style: TextStyle(
               fontSize: 28,
               fontWeight: FontWeight.bold,
-              color: EstilosApp.textDark,
+              color: EstilosApp.tituloCartao,
             ),
           ),
+          const SizedBox(height: 4),
           const Text(
             "Registre a chamada de cada aula e consulte as aulas já registradas. A frequência alimenta o cálculo de risco de evasão.",
-            style: TextStyle(color: Colors.black87),
+            style: TextStyle(color: EstilosApp.textoSecundario),
           ),
           const SizedBox(height: 24),
 
@@ -227,147 +229,116 @@ class _FrequenciaViewState extends State<FrequenciaView>
                 aoCorrigir: _corrigir,
               )
             else
-              Container(
-                width: double.infinity,
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: Colors.grey.shade200),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.all(24),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              _chamadaJaRegistrada
-                                  ? "Chamada já registrada — você pode corrigir"
-                                  : "Nova chamada",
-                              style: const TextStyle(
-                                fontSize: 18,
-                                fontWeight: FontWeight.bold,
-                                color: Color(0xFF0F172A),
-                              ),
-                            ),
-                          ),
-                          TextButton.icon(
-                            onPressed: _alunos.isEmpty
-                                ? null
-                                : () => setState(() {
-                                    for (final id in _presencas.keys) {
-                                      _presencas[id] = Presenca.presente;
-                                    }
-                                  }),
-                            icon: const Icon(Icons.done_all),
-                            label: const Text("Todos presentes"),
-                          ),
-                        ],
-                      ),
-                    ),
-                    if (_carregando)
-                      const Padding(
-                        padding: EdgeInsets.all(32),
-                        child: Center(child: CircularProgressIndicator()),
-                      )
-                    else if (_alunos.isEmpty)
-                      const Padding(
-                        padding: EdgeInsets.all(24),
-                        child: Text("Nenhum aluno ativo nesta turma."),
-                      )
-                    else
-                      SingleChildScrollView(
-                        scrollDirection: Axis.horizontal,
-                        child: DataTable(
-                          headingRowColor: WidgetStateProperty.all(
-                            const Color(0xFFF8FAFC),
-                          ),
-                          columns: const [
-                            DataColumn(label: Text("Matrícula")),
-                            DataColumn(label: Text("Aluno")),
-                            DataColumn(label: Text("Frequência atual")),
-                            DataColumn(label: Text("Nesta aula")),
-                          ],
-                          rows: _alunos.map((aluno) {
-                            return DataRow(
-                              cells: [
-                                DataCell(Text(aluno.getMatricula.toString())),
-                                DataCell(Text(aluno.getNomeCompleto)),
-                                DataCell(
-                                  Text(
-                                    "${formatarPercentual(aluno.getFrequencia)}"
-                                    " (${aluno.aulasRegistradas} aulas)",
-                                  ),
-                                ),
-                                DataCell(
-                                  SegmentedButton<Presenca>(
-                                    showSelectedIcon: false,
-                                    segments: const [
-                                      ButtonSegment(
-                                        value: Presenca.presente,
-                                        label: Text("Presente"),
-                                      ),
-                                      ButtonSegment(
-                                        value: Presenca.falta,
-                                        label: Text("Falta"),
-                                      ),
-                                      ButtonSegment(
-                                        value: Presenca.justificada,
-                                        label: Text("Justificada"),
-                                      ),
-                                    ],
-                                    selected: {_presencas[aluno.id]!},
-                                    onSelectionChanged: (s) => setState(
-                                      () => _presencas[aluno.id!] = s.first,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            );
-                          }).toList(),
-                        ),
-                      ),
-                    const Divider(height: 1, color: Color(0xFFE2E8F0)),
-                    Padding(
-                      padding: const EdgeInsets.all(24),
-                      child: ElevatedButton.icon(
-                        onPressed: (_salvando || _carregando || _alunos.isEmpty)
-                            ? null
-                            : _salvar,
-                        icon: _salvando
-                            ? const SizedBox(
-                                width: 18,
-                                height: 18,
-                                child: CircularProgressIndicator(
-                                  color: Colors.white,
-                                  strokeWidth: 2,
-                                ),
-                              )
-                            : const Icon(
-                                Icons.save_outlined,
-                                color: Colors.white,
-                              ),
-                        label: Text(
-                          _salvando ? "Salvando..." : "Salvar chamada",
-                          style: const TextStyle(color: Colors.white),
-                        ),
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: const Color(0xFF5546FF),
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 24,
-                            vertical: 18,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
+              _chamada(dataTexto),
           ],
         ],
       ),
+    );
+  }
+
+  Widget _botaoTodosPresentes() => TextButton.icon(
+    onPressed: _alunos.isEmpty
+        ? null
+        : () => setState(() {
+            for (final id in _presencas.keys) {
+              _presencas[id] = Presenca.presente;
+            }
+          }),
+    icon: const Icon(Icons.done_all),
+    label: const Text("Todos presentes"),
+  );
+
+  Widget _botaoSalvar({bool larguraToda = false}) => ElevatedButton.icon(
+    onPressed: (_salvando || _carregando || _alunos.isEmpty) ? null : _salvar,
+    icon: _salvando
+        ? const SizedBox(
+            width: 18,
+            height: 18,
+            child: CircularProgressIndicator(
+              color: Colors.white,
+              strokeWidth: 2,
+            ),
+          )
+        : const Icon(Icons.save_outlined),
+    label: Text(_salvando ? "Salvando..." : "Salvar chamada"),
+    style: larguraToda
+        ? ElevatedButton.styleFrom(minimumSize: const Size.fromHeight(48))
+        : null,
+  );
+
+  /// Chamada do dia: tabela no computador, lista no celular.
+  Widget _chamada(String dataTexto) {
+    final titulo = _chamadaJaRegistrada
+        ? "Chamada já registrada — você pode corrigir"
+        : "Nova chamada";
+    final detalhe = _alunos.isEmpty
+        ? "Aula de $dataTexto"
+        : "${_alunos.length} aluno(s) · aula de $dataTexto";
+    return LayoutBuilder(
+      builder: (context, limites) {
+        final celular = limites.maxWidth < larguraMinimaTabelaProfessor;
+        final barra = BarraDaTabela(
+          titulo: titulo,
+          detalhe: detalhe,
+          acoes: [_botaoTodosPresentes(), if (!celular) _botaoSalvar()],
+        );
+        if (_carregando || _alunos.isEmpty || celular) {
+          return CartaoDaTabela(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                barra,
+                const Divider(height: 1, color: EstilosApp.border),
+                if (_carregando)
+                  const Padding(
+                    padding: EdgeInsets.all(32),
+                    child: Center(child: CircularProgressIndicator()),
+                  )
+                else if (_alunos.isEmpty)
+                  const AvisoDaTabela("Nenhum aluno ativo nesta turma.")
+                else ...[
+                  ListaChamadaCelular(
+                    alunos: _alunos,
+                    presencas: _presencas,
+                    aoMarcar: (id, p) => setState(() => _presencas[id] = p),
+                  ),
+                  const Divider(height: 1, color: EstilosApp.border),
+                  Padding(
+                    padding: const EdgeInsets.all(14),
+                    child: _botaoSalvar(larguraToda: true),
+                  ),
+                ],
+              ],
+            ),
+          );
+        }
+        return TabelaDoSistema(
+          larguraMinima: 760,
+          barra: barra,
+          colunas: const [
+            ColunaTabela("Aluno", flex: 3),
+            ColunaTabela("Frequência atual", flex: 2),
+            ColunaTabela("Nesta aula", largura: 360),
+          ],
+          linhas: [
+            for (final aluno in _alunos)
+              LinhaDaTabela([
+                CelulaPessoa(
+                  nome: aluno.getNomeCompleto,
+                  detalhe:
+                      "Matrícula ${aluno.getMatricula} · "
+                      "${aluno.aulasRegistradas} aulas",
+                ),
+                BarraFrequencia(aluno.getFrequencia),
+                BotoesDePresenca(
+                  key: ValueKey('presenca-${aluno.id}'),
+                  presenca: _presencas[aluno.id] ?? Presenca.presente,
+                  aoMarcar: (p) => setState(() => _presencas[aluno.id!] = p),
+                ),
+              ]),
+          ],
+        );
+      },
     );
   }
 
@@ -378,7 +349,9 @@ class _FrequenciaViewState extends State<FrequenciaView>
     ValueChanged<String?> aoMudar,
   ) {
     return SizedBox(
-      width: 220,
+      width: MediaQuery.sizeOf(context).width < larguraMinimaTabelaProfessor
+          ? double.infinity
+          : 220,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

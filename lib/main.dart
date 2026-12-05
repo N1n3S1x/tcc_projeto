@@ -9,6 +9,8 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:sistema_tcc_final/api/api_ia.dart';
 import 'package:sistema_tcc_final/service/sessao.dart';
+import 'package:sistema_tcc_final/utils/estilos_app.dart';
+import 'package:sistema_tcc_final/widgets/area_segura.dart';
 
 import 'firebase_options.dart';
 import 'telas/tela_login.dart';
@@ -65,6 +67,9 @@ class MyApp extends StatelessWidget {
 
       //  TODO:[3] Titulo Sistema TCC
       title: 'Sistema TCC',
+      theme: EstilosApp.temaDoApp(),
+      // Celular: as telas não ficam sob o relógio, a câmera e a barra de navegação
+      builder: (context, tela) => AreaSeguraDoApp(child: tela!),
       home: const TelaLogin(), // Adicionado 'const' para melhorar a performance
     );
   }

@@ -27,6 +27,16 @@ class _UsuarioFalso extends Fake implements User {
   @override
   String? get email => 'rui@escola.test';
 
+  final List<String> emailsPedidos = []; // verifyBeforeUpdateEmail
+
+  @override
+  Future<void> verifyBeforeUpdateEmail(
+    String newEmail, [
+    ActionCodeSettings? actionCodeSettings,
+  ]) async {
+    emailsPedidos.add(newEmail);
+  }
+
   @override
   Future<void> updatePassword(String newPassword) async {
     senhas.add(newPassword);
@@ -62,6 +72,17 @@ class _AuthFalso extends Fake implements FirebaseAuth {
     chamadas.add('entrar:$email:$password');
     if (erroAoEntrar != null) throw erroAoEntrar!;
     return _CredencialFalsa();
+  }
+
+  Object? erroAoRecuperar;
+
+  @override
+  Future<void> sendPasswordResetEmail({
+    required String email,
+    ActionCodeSettings? actionCodeSettings,
+  }) async {
+    chamadas.add('recuperar:$email');
+    if (erroAoRecuperar != null) throw erroAoRecuperar!;
   }
 
   @override
@@ -235,6 +256,78 @@ void main() {
       expect(mensagemErroSenhaAtual('wrong-password'), contains('incorreta'));
       expect(mensagemErroSenhaAtual('too-many-requests'), contains('Aguarde'));
       expect(mensagemErroSenhaAtual('qualquer'), contains('Tente novamente'));
+    });
+  });
+
+  group('esqueci minha senha', () {
+    test('pede o link ao Firebase com o e-mail sem espaços', () async {
+      final auth = _AuthFalso();
+      await enviarLinkRecuperacao(auth, '  ana@familia.com ');
+      expect(auth.chamadas, ['recuperar:ana@familia.com']);
+    });
+
+    test(
+      'e-mail sem conta responde igual (não revela quem tem conta)',
+      () async {
+        final auth = _AuthFalso()
+          ..erroAoRecuperar = FirebaseAuthException(code: 'user-not-found');
+        await enviarLinkRecuperacao(auth, 'ninguem@familia.com'); // não lança
+      },
+    );
+
+    test('outros erros chegam à tela com mensagem própria', () async {
+      final auth = _AuthFalso()
+        ..erroAoRecuperar = FirebaseAuthException(code: 'too-many-requests');
+      await expectLater(
+        enviarLinkRecuperacao(auth, 'ana@familia.com'),
+        throwsA(
+          isA<FirebaseAuthException>().having(
+            (e) => mensagemErroRecuperacao(e.code),
+            'mensagem',
+            contains('Aguarde'),
+          ),
+        ),
+      );
+      expect(
+        mensagemErroRecuperacao('invalid-email'),
+        contains('e-mail válido'),
+      );
+    });
+  });
+
+  group('troca de e-mail do aluno', () {
+    test('confere a senha atual e manda o link para o e-mail novo', () async {
+      final usuario = _UsuarioFalso(senhaCorreta: 'senha1');
+      final auth = _AuthFalso(logado: true, usuario: usuario);
+      await trocarEmailComSenhaAtual(
+        auth,
+        senhaAtual: 'senha1',
+        novoEmail: ' Joao.Novo@Familia.com ',
+      );
+      expect(usuario.reautenticacoes, ['senha1']);
+      expect(usuario.emailsPedidos, ['joao.novo@familia.com']);
+    });
+
+    test('senha atual errada não manda link nenhum', () async {
+      final usuario = _UsuarioFalso(senhaCorreta: 'senha1');
+      final auth = _AuthFalso(logado: true, usuario: usuario);
+      await expectLater(
+        trocarEmailComSenhaAtual(
+          auth,
+          senhaAtual: 'errada',
+          novoEmail: 'joao.novo@familia.com',
+        ),
+        throwsA(isA<FirebaseAuthException>()),
+      );
+      expect(usuario.emailsPedidos, isEmpty);
+      expect(
+        mensagemErroTrocaEmail('invalid-credential'),
+        'A senha atual está incorreta.',
+      );
+      expect(
+        mensagemErroTrocaEmail('email-already-in-use'),
+        contains('outra conta'),
+      );
     });
   });
 }

@@ -29,15 +29,15 @@ class SocialButtons extends StatelessWidget {
 
       label: Text(
         label,
-        style: const TextStyle(fontSize: 16, color: EstilosApp.corSecundaria),
+        style: const TextStyle(fontSize: 16, color: EstilosApp.primary),
       ),
       style: TextButton.styleFrom(
         padding: EdgeInsets.symmetric(
           horizontal: horizontalPadding,
           vertical: 30.0,
         ),
-        backgroundColor: EstilosApp.white,
-        side: const BorderSide(color: EstilosApp.corSecundaria, width: 3),
+        backgroundColor: Colors.white,
+        side: const BorderSide(color: EstilosApp.primary, width: 3),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
       ),
     );

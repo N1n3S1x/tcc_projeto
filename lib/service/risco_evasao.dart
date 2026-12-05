@@ -3,18 +3,38 @@
 // Firestore; o app só lê, exibe e pede recálculos.
 
 import 'package:flutter/material.dart';
+import 'package:sistema_tcc_final/utils/estilos_app.dart';
 
 enum NivelRisco {
-  alto('Alto', Color(0xFFD03B3B), Icons.warning_amber_rounded),
-  medio('Médio', Color(0xFFFAB219), Icons.error_outline),
-  baixo('Baixo', Color(0xFF0CA30C), Icons.check_circle_outline),
-  naoCalculado('Não calculado', Color(0xFF898781), Icons.help_outline);
+  alto('Alto', EstilosApp.riscoAlto, Icons.warning_amber_rounded),
+  medio('Médio', EstilosApp.riscoMedio, Icons.error_outline),
+  baixo('Baixo', EstilosApp.riscoBaixo, Icons.check_circle_outline),
+  naoCalculado(
+    'Não calculado',
+    EstilosApp.riscoNaoCalculado,
+    Icons.help_outline,
+  );
 
   const NivelRisco(this.rotulo, this.cor, this.icone);
 
   final String rotulo;
   final Color cor;
   final IconData icone;
+
+  /// Fundo e texto da etiqueta (contraste AA conferido em tema_projeto_test).
+  Color get fundo => switch (this) {
+    alto => EstilosApp.perigoFundo,
+    medio => EstilosApp.avisoFundo,
+    baixo => EstilosApp.sucessoFundo,
+    naoCalculado => EstilosApp.background,
+  };
+
+  Color get corTexto => switch (this) {
+    alto => EstilosApp.perigoTexto,
+    medio => EstilosApp.avisoTexto,
+    baixo => EstilosApp.sucesso,
+    naoCalculado => EstilosApp.rotuloCampo,
+  };
 
   /// Alto e Médio pedem acompanhamento da equipe pedagógica.
   bool get pedeAtencao => this == alto || this == medio;
@@ -196,39 +216,69 @@ String descreverVotos(double risco) {
   return '${exato ? '' : '≈ '}$inteiro de $redesDoComite redes';
 }
 
-/// Etiqueta de risco: ícone + rótulo (a cor nunca carrega o significado sozinha).
+/// Etiqueta de risco: ponto e nível numa pílula, e os votos do comitê ao lado
+/// (o nível vem sempre escrito: a cor nunca carrega o significado sozinha).
 class EtiquetaRisco extends StatelessWidget {
   final NivelRisco nivel;
   final double? risco;
 
-  const EtiquetaRisco({super.key, required this.nivel, this.risco});
+  /// Celular: os votos vão para baixo da pílula.
+  final bool votosAbaixo;
+
+  const EtiquetaRisco({
+    super.key,
+    required this.nivel,
+    this.risco,
+    this.votosAbaixo = false,
+  });
 
   @override
   Widget build(BuildContext context) {
-    final votos = risco == null ? '' : ' · ${descreverVotos(risco!)}';
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+    final pilula = Container(
+      padding: const EdgeInsets.fromLTRB(8, 3, 10, 3),
       decoration: BoxDecoration(
-        color: nivel.cor.withAlpha(30),
+        color: nivel.fundo,
         borderRadius: BorderRadius.circular(999),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(nivel.icone, size: 16, color: nivel.cor),
+          Container(
+            width: 7,
+            height: 7,
+            decoration: BoxDecoration(color: nivel.cor, shape: BoxShape.circle),
+          ),
           const SizedBox(width: 6),
-          Flexible(
-            child: Text(
-              '${nivel.rotulo}$votos',
-              style: const TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
-                color: Color(0xFF0B0B0B),
-              ),
+          Text(
+            nivel.rotulo,
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              color: nivel.corTexto,
             ),
           ),
         ],
       ),
     );
+    if (risco == null) return pilula;
+    final votos = Text(
+      descreverVotos(risco!),
+      overflow: TextOverflow.ellipsis,
+      style: const TextStyle(fontSize: 12, color: EstilosApp.textoSecundario),
+    );
+    return votosAbaixo
+        ? Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [pilula, const SizedBox(height: 4), votos],
+          )
+        : Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              pilula,
+              const SizedBox(width: 8),
+              Flexible(child: votos),
+            ],
+          );
   }
 }

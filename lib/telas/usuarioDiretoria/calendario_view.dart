@@ -23,7 +23,7 @@ const _meses = [
   'Dezembro',
 ];
 const _diasDaSemana = ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'];
-const _corSelecao = EstilosApp.destaqueDiretoria;
+const _corSelecao = EstilosApp.primary;
 
 class CalendarioView extends StatefulWidget {
   final FonteEventos fonte;
@@ -85,7 +85,7 @@ class _CalendarioViewState extends State<CalendarioView> {
 
   void _avisarErro(String mensagem) {
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(mensagem), backgroundColor: Colors.redAccent),
+      SnackBar(content: Text(mensagem), backgroundColor: EstilosApp.perigo),
     );
   }
 
@@ -264,7 +264,7 @@ class _CalendarioViewState extends State<CalendarioView> {
                     textAlign: TextAlign.center,
                     style: const TextStyle(
                       fontWeight: FontWeight.bold,
-                      color: Colors.black54,
+                      color: EstilosApp.textoSecundario,
                     ),
                   ),
                 ),
@@ -306,7 +306,7 @@ class _CalendarioViewState extends State<CalendarioView> {
       ),
       child: Container(
         decoration: BoxDecoration(
-          color: selecionado ? _corSelecao : Colors.grey.shade50,
+          color: selecionado ? _corSelecao : EstilosApp.superficieSuave,
           borderRadius: BorderRadius.circular(8),
           border: Border.all(
             color: selecionado || ehHoje ? _corSelecao : EstilosApp.border,
@@ -380,7 +380,7 @@ class _CalendarioViewState extends State<CalendarioView> {
               padding: EdgeInsets.symmetric(vertical: 16),
               child: Text(
                 "Nenhum evento neste período.",
-                style: TextStyle(color: Colors.grey),
+                style: TextStyle(color: EstilosApp.textoSecundario),
               ),
             )
           else
@@ -426,7 +426,10 @@ class _CalendarioViewState extends State<CalendarioView> {
                 if (evento.detalhes != null)
                   Text(
                     evento.detalhes!,
-                    style: const TextStyle(fontSize: 13, color: Colors.black54),
+                    style: const TextStyle(
+                      fontSize: 13,
+                      color: EstilosApp.textoSecundario,
+                    ),
                   ),
               ],
             ),

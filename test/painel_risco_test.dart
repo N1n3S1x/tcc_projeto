@@ -7,6 +7,7 @@ import 'package:sistema_tcc_final/service/consultas_alunos.dart';
 import 'package:sistema_tcc_final/service/risco_evasao.dart';
 import 'package:sistema_tcc_final/service/texto.dart';
 import 'package:sistema_tcc_final/telas/usuarioDiretoria/painel_risco_alunos.dart';
+import 'package:sistema_tcc_final/utils/estilos_app.dart';
 
 /// Fonte em memória com o mesmo contrato do Firestore (ordenada por risco,
 /// paginada por cursor). Registra o que o painel pediu.
@@ -182,6 +183,7 @@ Future<void> abrirPainel(
   addTearDown(tester.view.reset);
   await tester.pumpWidget(
     MaterialApp(
+      theme: EstilosApp.temaDoApp(),
       home: Scaffold(body: PainelRiscoAlunos(fonte: fonte, usarApi: false)),
     ),
   );
@@ -196,11 +198,17 @@ void main() {
     await abrirPainel(tester, fonte);
 
     expect(fonte.paginasPedidas, hasLength(1));
-    expect(find.text('Risco (IA)'), findsOneWidget); // tabela no desktop
+    expect(find.text('RISCO (IA)'), findsOneWidget); // tabela no desktop
     final linhasMontadas = find.textContaining('Matrícula ').evaluate().length;
     expect(linhasMontadas, lessThan(FonteAlunos.tamanhoPagina));
     expect(linhasMontadas, greaterThan(5));
-    expect(find.text('Alto: 750'), findsOneWidget); // contagem do servidor
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('aba-alto')),
+        matching: find.text('750'),
+      ),
+      findsOneWidget,
+    ); // contagem do servidor
   });
 
   testWidgets('rolar até o fim carrega a próxima página', (tester) async {
@@ -220,8 +228,8 @@ void main() {
     final fonte = FonteMemoria(gerarAlunos(120));
     await abrirPainel(tester, fonte, tamanho: const Size(390, 844));
 
-    expect(find.text('Risco (IA)'), findsNothing);
-    expect(find.text('Ficha'), findsWidgets);
+    expect(find.text('RISCO (IA)'), findsNothing);
+    expect(find.text('Abrir ficha'), findsWidgets);
     expect(tester.takeException(), isNull); // nada estoura a largura da tela
   });
 
@@ -229,7 +237,7 @@ void main() {
     final fonte = FonteMemoria(gerarAlunos(300));
     await abrirPainel(tester, fonte);
 
-    await tester.tap(find.textContaining('Alto:'));
+    await tester.tap(find.byKey(const ValueKey('aba-alto')));
     await tester.pumpAndSettle();
     expect(fonte.paginasPedidas.last.nivel, NivelRisco.alto);
 
@@ -249,7 +257,7 @@ void main() {
     final primeiro = find.textContaining('Aluno ').first;
     final nome = (tester.widget<Text>(primeiro)).data!;
 
-    await tester.tap(find.text('Situação').first);
+    await tester.tap(find.text('Alterar situação').first);
     await tester.pumpAndSettle();
     await tester.tap(find.byType(DropdownButton<String>).last);
     await tester.pumpAndSettle();

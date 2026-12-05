@@ -125,7 +125,7 @@ class _FichaAlunoState extends State<FichaAluno> {
                             "Matrícula ${_aluno.getMatricula} · ${_aluno.turma} · ${_aluno.statusMatricula}",
                             style: const TextStyle(
                               fontSize: 13,
-                              color: Colors.black54,
+                              color: EstilosApp.textoSecundario,
                             ),
                           ),
                         ],
@@ -196,7 +196,10 @@ const _estiloSecao = TextStyle(
   fontWeight: FontWeight.bold,
   color: EstilosApp.textDark,
 );
-const _estiloDiscreto = TextStyle(fontSize: 12, color: Colors.black54);
+const _estiloDiscreto = TextStyle(
+  fontSize: 12,
+  color: EstilosApp.textoSecundario,
+);
 
 /// Busca os dados ao aparecer e mostra carregando, erro ou o conteúdo.
 class _Carga<T> extends StatefulWidget {
@@ -272,7 +275,7 @@ class _Vazio extends StatelessWidget {
         child: Text(
           texto,
           textAlign: TextAlign.center,
-          style: const TextStyle(color: Colors.grey),
+          style: const TextStyle(color: EstilosApp.textoSecundario),
         ),
       ),
     );
@@ -424,7 +427,7 @@ class _AbaIntervencoes extends StatelessWidget {
       mensageiro.showSnackBar(
         SnackBar(
           content: Text("Não foi possível salvar: $e"),
-          backgroundColor: Colors.redAccent,
+          backgroundColor: EstilosApp.perigo,
         ),
       );
     }
@@ -549,7 +552,7 @@ class _CartaoIntervencao extends StatelessWidget {
                   Intervencao.emAndamento,
                   style: TextStyle(
                     fontWeight: FontWeight.w600,
-                    color: Color(0xFFB45309),
+                    color: EstilosApp.avisoTexto,
                   ),
                 ),
                 TextButton(
@@ -964,7 +967,7 @@ class _EditorDisciplinasState extends State<_EditorDisciplinas> {
             padding: EdgeInsets.only(top: 4),
             child: Text(
               "Marque pelo menos uma disciplina.",
-              style: TextStyle(fontSize: 12, color: EstilosApp.primaryRed),
+              style: TextStyle(fontSize: 12, color: EstilosApp.perigo),
             ),
           ),
         if (saemComNota.isNotEmpty) ...[

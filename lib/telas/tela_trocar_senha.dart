@@ -76,7 +76,7 @@ class _TelaTrocarSenhaState extends State<TelaTrocarSenha> {
     }
     setState(() => _salvando = false);
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(erro), backgroundColor: Colors.redAccent),
+      SnackBar(content: Text(erro), backgroundColor: EstilosApp.perigo),
     );
   }
 
@@ -98,7 +98,7 @@ class _TelaTrocarSenhaState extends State<TelaTrocarSenha> {
           rotulo,
           style: const TextStyle(
             fontWeight: FontWeight.w500,
-            color: Color(0xFF374151),
+            color: EstilosApp.rotuloCampo,
           ),
         ),
         const SizedBox(height: 8),
@@ -108,21 +108,21 @@ class _TelaTrocarSenhaState extends State<TelaTrocarSenha> {
           enabled: !_salvando,
           decoration: InputDecoration(
             hintText: dica,
-            hintStyle: TextStyle(color: Colors.grey[400]),
+            hintStyle: TextStyle(color: EstilosApp.textoDica),
             contentPadding: const EdgeInsets.symmetric(
               horizontal: 16,
               vertical: 14,
             ),
-            border: contorno(Colors.grey[300]!),
-            enabledBorder: contorno(Colors.grey[300]!),
+            border: contorno(EstilosApp.bordaCampo),
+            enabledBorder: contorno(EstilosApp.bordaCampo),
             focusedBorder: contorno(EstilosApp.primary),
-            errorBorder: contorno(Colors.red),
-            focusedErrorBorder: contorno(Colors.red, largura: 2),
+            errorBorder: contorno(EstilosApp.perigo),
+            focusedErrorBorder: contorno(EstilosApp.perigo, largura: 2),
             suffixIcon: IconButton(
               tooltip: _ocultar ? "Mostrar senha" : "Ocultar senha",
               icon: Icon(
                 _ocultar ? Icons.visibility : Icons.visibility_off,
-                color: const Color(0xFF6B7280),
+                color: EstilosApp.textoSecundario,
               ),
               onPressed: () => setState(() => _ocultar = !_ocultar),
             ),
@@ -138,7 +138,7 @@ class _TelaTrocarSenhaState extends State<TelaTrocarSenha> {
     return PopScope(
       canPop: false, // no Android, o botão voltar não pula esta etapa
       child: Scaffold(
-        backgroundColor: EstilosApp.destaqueSuave,
+        backgroundColor: EstilosApp.primariaSuave,
         body: Center(
           child: SingleChildScrollView(
             padding: const EdgeInsets.all(24),
@@ -151,7 +151,7 @@ class _TelaTrocarSenhaState extends State<TelaTrocarSenha> {
                   borderRadius: BorderRadius.circular(16),
                   boxShadow: [
                     BoxShadow(
-                      color: Colors.black.withAlpha(13),
+                      color: EstilosApp.cardShadow,
                       blurRadius: 20,
                       offset: const Offset(0, 10),
                     ),
@@ -181,7 +181,7 @@ class _TelaTrocarSenhaState extends State<TelaTrocarSenha> {
                         style: TextStyle(
                           fontSize: 20,
                           fontWeight: FontWeight.bold,
-                          color: Color(0xFF1F2937),
+                          color: EstilosApp.tituloCartao,
                         ),
                       ),
                       const SizedBox(height: 8),
@@ -190,7 +190,7 @@ class _TelaTrocarSenhaState extends State<TelaTrocarSenha> {
                         textAlign: TextAlign.center,
                         style: TextStyle(
                           fontSize: 14,
-                          color: Color(0xFF6B7280),
+                          color: EstilosApp.textoSecundario,
                         ),
                       ),
                       const SizedBox(height: 24),
@@ -242,7 +242,7 @@ class _TelaTrocarSenhaState extends State<TelaTrocarSenha> {
                             ? null
                             : () => widget.sair(context),
                         style: TextButton.styleFrom(
-                          foregroundColor: const Color(0xFF6B7280),
+                          foregroundColor: EstilosApp.textoSecundario,
                         ),
                         child: const Text("Sair"),
                       ),

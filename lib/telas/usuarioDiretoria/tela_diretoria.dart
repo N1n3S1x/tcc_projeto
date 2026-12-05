@@ -15,6 +15,7 @@ import 'package:sistema_tcc_final/telas/usuarioDiretoria/painel_risco_alunos.dar
 import 'package:sistema_tcc_final/utils/estilos_app.dart';
 import 'package:sistema_tcc_final/widgets/buttons/bortaoSair.dart';
 import 'package:sistema_tcc_final/widgets/navegador_telas.dart';
+import 'package:sistema_tcc_final/widgets/tabela.dart';
 
 // ============================================================================
 // 1. ESTRUTURA PRINCIPAL (Menu Lateral e TopBar)
@@ -86,7 +87,7 @@ class _TelaDiretoriaPrincipalState extends State<TelaDiretoriaPrincipal> {
             body: Center(
               child: Text(
                 "Erro no Model Diretoria.fromMap:\n$e",
-                style: const TextStyle(color: Colors.red, fontSize: 16),
+                style: const TextStyle(color: EstilosApp.perigo, fontSize: 16),
                 textAlign: TextAlign.center,
               ),
             ),
@@ -133,7 +134,7 @@ class _TelaDiretoriaPrincipalState extends State<TelaDiretoriaPrincipal> {
       duration: const Duration(milliseconds: 250),
       curve: Curves.easeInOut,
       width: expandido ? 260 : 80,
-      color: const Color(0xFF1E293B),
+      color: EstilosApp.sidebarBg,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -150,7 +151,7 @@ class _TelaDiretoriaPrincipalState extends State<TelaDiretoriaPrincipal> {
                   Container(
                     padding: const EdgeInsets.all(8),
                     decoration: const BoxDecoration(
-                      color: Color(0xFF3B82F6),
+                      color: EstilosApp.primary,
                       shape: BoxShape.circle,
                     ),
                     child: const Icon(
@@ -174,7 +175,10 @@ class _TelaDiretoriaPrincipalState extends State<TelaDiretoriaPrincipal> {
                         ),
                         Text(
                           "Painel Diretoria",
-                          style: TextStyle(color: Colors.white70, fontSize: 14),
+                          style: TextStyle(
+                            color: EstilosApp.textLightSecundario,
+                            fontSize: 14,
+                          ),
                         ),
                       ],
                     ),
@@ -242,7 +246,7 @@ class _TelaDiretoriaPrincipalState extends State<TelaDiretoriaPrincipal> {
       child: Tooltip(
         message: expandido ? "" : titulo,
         child: Material(
-          color: selecionado ? const Color(0xFF3B82F6) : Colors.transparent,
+          color: selecionado ? EstilosApp.primary : Colors.transparent,
           borderRadius: BorderRadius.circular(8),
           child: InkWell(
             onTap: () {
@@ -288,7 +292,7 @@ class _TelaDiretoriaPrincipalState extends State<TelaDiretoriaPrincipal> {
       children: [
         const Text(
           "Diretor(a)",
-          style: TextStyle(color: Colors.white54, fontSize: 12),
+          style: TextStyle(color: EstilosApp.textLightSecundario, fontSize: 12),
         ),
         const SizedBox(height: 4),
         Text(
@@ -300,7 +304,10 @@ class _TelaDiretoriaPrincipalState extends State<TelaDiretoriaPrincipal> {
         ),
         Text(
           dir.email ?? '',
-          style: const TextStyle(color: Colors.white70, fontSize: 13),
+          style: const TextStyle(
+            color: EstilosApp.textLightSecundario,
+            fontSize: 13,
+          ),
         ),
         const SizedBox(height: 16),
         SizedBox(width: 228, child: BotaoSair1()),
@@ -312,7 +319,7 @@ class _TelaDiretoriaPrincipalState extends State<TelaDiretoriaPrincipal> {
     return Column(
       children: [
         CircleAvatar(
-          backgroundColor: const Color(0xFF3B82F6),
+          backgroundColor: EstilosApp.primary,
           child: Text(
             dir.nome?.isNotEmpty == true ? dir.nome![0].toUpperCase() : "D",
             style: const TextStyle(
@@ -325,7 +332,7 @@ class _TelaDiretoriaPrincipalState extends State<TelaDiretoriaPrincipal> {
         IconButton(
           onPressed: () =>
               NavegadorTelas().navegarSemRetorno(context, const TelaLogin()),
-          icon: const Icon(Icons.exit_to_app, color: Colors.redAccent),
+          icon: const Icon(Icons.exit_to_app, color: EstilosApp.perigo),
         ),
       ],
     );
@@ -345,7 +352,7 @@ class _TelaDiretoriaPrincipalState extends State<TelaDiretoriaPrincipal> {
           Material(
             color: Colors.white,
             child: IconButton(
-              icon: const Icon(Icons.menu, color: Color(0xFF1E293B)),
+              icon: const Icon(Icons.menu, color: EstilosApp.primary),
               onPressed: () {
                 if (isDesktop) {
                   setState(() => _isSidebarExpanded = !_isSidebarExpanded);
@@ -393,7 +400,7 @@ class _TelaDiretoriaPrincipalState extends State<TelaDiretoriaPrincipal> {
                 ),
               if (isDesktop) const SizedBox(width: 12),
               CircleAvatar(
-                backgroundColor: const Color(0xFF6366F1),
+                backgroundColor: EstilosApp.primary,
                 child: Text(
                   dir.nome?.isNotEmpty == true
                       ? dir.nome![0].toUpperCase()
@@ -444,7 +451,6 @@ class _TelaDiretoriaState extends State<TelaDiretoria> {
       return _buildVisaoGeralView();
     } else if (secao == 'alunos') {
       return TemaDoProjeto(
-        destaque: EstilosApp.destaqueDiretoria,
         child: PainelRiscoAlunos(
           fonte: widget.bancoDados,
           perfil: widget.perfil,
@@ -453,10 +459,7 @@ class _TelaDiretoriaState extends State<TelaDiretoria> {
     } else if (secao == 'professores') {
       return _buildProfessoresView();
     } else if (secao == 'calendario') {
-      return TemaDoProjeto(
-        destaque: EstilosApp.destaqueDiretoria,
-        child: CalendarioView(fonte: widget.bancoDados),
-      );
+      return TemaDoProjeto(child: CalendarioView(fonte: widget.bancoDados));
     } else {
       return _buildFallbackView(secao);
     }
@@ -588,8 +591,8 @@ class _TelaDiretoriaState extends State<TelaDiretoria> {
                 "Total de Alunos",
                 isLoading ? "..." : "$totalAlunos",
                 Icons.people,
-                Colors.blue,
-                Colors.blue.shade50,
+                EstilosApp.info,
+                EstilosApp.infoFundo,
                 semSituacao > 0
                     ? "Ativos · $semSituacao sem situação registrada"
                     : "Ativos",
@@ -601,8 +604,8 @@ class _TelaDiretoriaState extends State<TelaDiretoria> {
                     ? "..."
                     : "$totalProfessores", // Variável correta no escopo
                 Icons.person_outline,
-                Colors.purple,
-                Colors.purple.shade50,
+                EstilosApp.primary,
+                EstilosApp.primariaSuave,
                 "Ativos",
                 isTrend: false,
               ),
@@ -612,8 +615,8 @@ class _TelaDiretoriaState extends State<TelaDiretoria> {
                     ? "..."
                     : mediaEscola.toStringAsFixed(1).replaceAll('.', ','),
                 Icons.book,
-                Colors.green,
-                Colors.green.shade50,
+                EstilosApp.sucesso,
+                EstilosApp.sucessoFundo,
                 "Média da instituição",
                 isTrend: true,
               ),
@@ -621,8 +624,8 @@ class _TelaDiretoriaState extends State<TelaDiretoria> {
                 "Ocorrências",
                 isLoading ? "..." : "$totalOcorrencias",
                 Icons.warning_amber_rounded,
-                Colors.amber.shade700,
-                Colors.amber.shade50,
+                EstilosApp.aviso,
+                EstilosApp.avisoFundo,
                 "Total registrado",
                 isTrend: false,
               ),
@@ -669,7 +672,7 @@ class _TelaDiretoriaState extends State<TelaDiretoria> {
             // O resumo (coleção estatisticas_turmas) é criado pela API, não pelo app
             "Resumo por turma ainda não gerado. Ele é criado pela API ao recalcular "
             "os riscos (seção Alunos > \"Recalcular riscos\") e após lançar notas ou chamadas.",
-            style: TextStyle(color: Colors.grey),
+            style: TextStyle(color: EstilosApp.textoSecundario),
           ),
         ),
       );
@@ -682,13 +685,6 @@ class _TelaDiretoriaState extends State<TelaDiretoria> {
         color: Colors.white,
         borderRadius: BorderRadius.circular(12),
         border: Border.all(color: EstilosApp.border),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.02),
-            blurRadius: 8,
-            offset: const Offset(0, 2),
-          ),
-        ],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -713,19 +709,31 @@ class _TelaDiretoriaState extends State<TelaDiretoria> {
                   children: [
                     Text(
                       "10",
-                      style: TextStyle(fontSize: 11, color: Colors.grey),
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: EstilosApp.textoSecundario,
+                      ),
                     ),
                     Text(
                       "6",
-                      style: TextStyle(fontSize: 11, color: Colors.grey),
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: EstilosApp.textoSecundario,
+                      ),
                     ),
                     Text(
                       "3",
-                      style: TextStyle(fontSize: 11, color: Colors.grey),
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: EstilosApp.textoSecundario,
+                      ),
                     ),
                     Text(
                       "0",
-                      style: TextStyle(fontSize: 11, color: Colors.grey),
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: EstilosApp.textoSecundario,
+                      ),
                     ),
                   ],
                 ),
@@ -741,12 +749,7 @@ class _TelaDiretoriaState extends State<TelaDiretoria> {
                             decoration: BoxDecoration(
                               border: Border(
                                 bottom: BorderSide(
-                                  color: const Color.fromARGB(
-                                    59,
-                                    224,
-                                    224,
-                                    224,
-                                  ),
+                                  color: EstilosApp.border,
                                   width: 1,
                                   style: BorderStyle.solid,
                                 ),
@@ -787,7 +790,8 @@ class _TelaDiretoriaState extends State<TelaDiretoria> {
                                               media.toStringAsFixed(1),
                                               style: const TextStyle(
                                                 fontSize: 10,
-                                                color: Colors.grey,
+                                                color:
+                                                    EstilosApp.textoSecundario,
                                                 fontWeight: FontWeight.w500,
                                               ),
                                             ),
@@ -796,7 +800,7 @@ class _TelaDiretoriaState extends State<TelaDiretoria> {
                                               width: 32,
                                               height: 140 * alturaPercentual,
                                               decoration: const BoxDecoration(
-                                                color: Color(0xFF6366F1),
+                                                color: EstilosApp.primary,
                                                 borderRadius:
                                                     BorderRadius.vertical(
                                                       top: Radius.circular(4),
@@ -895,7 +899,7 @@ class _TelaDiretoriaState extends State<TelaDiretoria> {
                               "$val",
                               style: const TextStyle(
                                 fontSize: 10,
-                                color: Colors.grey,
+                                color: EstilosApp.textoSecundario,
                               ),
                             ),
                           const SizedBox(height: 2),
@@ -903,14 +907,14 @@ class _TelaDiretoriaState extends State<TelaDiretoria> {
                             width: 10,
                             height: 10,
                             decoration: const BoxDecoration(
-                              color: Color(0xFF10B981),
+                              color: EstilosApp.primary,
                               shape: BoxShape.circle,
                             ),
                           ),
                           Container(
                             width: 3,
                             height: (120 * alt),
-                            color: const Color(0xFF10B981),
+                            color: EstilosApp.primary,
                           ),
                         ],
                       );
@@ -928,7 +932,7 @@ class _TelaDiretoriaState extends State<TelaDiretoria> {
                               mes,
                               style: const TextStyle(
                                 fontSize: 10,
-                                color: Colors.grey,
+                                color: EstilosApp.textoSecundario,
                               ),
                             ),
                           ),
@@ -1058,7 +1062,7 @@ class _TelaDiretoriaState extends State<TelaDiretoria> {
             child: SizedBox(
               height: 14,
               child: total == 0
-                  ? Container(color: Colors.grey.shade100)
+                  ? Container(color: EstilosApp.superficieSuave)
                   : Row(
                       children: [
                         for (var i = 0; i < presentes.length; i++) ...[
@@ -1131,7 +1135,7 @@ class _TelaDiretoriaState extends State<TelaDiretoria> {
             "Total Registrado",
             "$totalAlunos alunos",
             "100%",
-            const Color(0xFF10B981),
+            EstilosApp.primary,
           ),
         ],
       ),
@@ -1147,9 +1151,9 @@ class _TelaDiretoriaState extends State<TelaDiretoria> {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: Colors.grey.shade50,
+        color: EstilosApp.superficieSuave,
         borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: Colors.grey.shade200),
+        border: Border.all(color: EstilosApp.border),
       ),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -1191,7 +1195,10 @@ class _TelaDiretoriaState extends State<TelaDiretoria> {
               ),
               Text(
                 percentage,
-                style: const TextStyle(fontSize: 12, color: Colors.grey),
+                style: const TextStyle(
+                  fontSize: 12,
+                  color: EstilosApp.textoSecundario,
+                ),
               ),
             ],
           ),
@@ -1250,7 +1257,7 @@ class _TelaDiretoriaState extends State<TelaDiretoria> {
                       ),
                     ),
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFF6366F1),
+                      backgroundColor: EstilosApp.primary,
                       padding: const EdgeInsets.symmetric(
                         horizontal: 16,
                         vertical: 12,
@@ -1260,110 +1267,93 @@ class _TelaDiretoriaState extends State<TelaDiretoria> {
                 ],
               ),
               const SizedBox(height: 24),
-              Container(
-                width: double.infinity,
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: EstilosApp.border),
-                ),
-                child: funcionarios.isEmpty
-                    ? const Padding(
-                        padding: EdgeInsets.all(32.0),
-                        child: Center(
-                          child: Text(
-                            "Nenhum funcionário encontrado na base de dados.",
-                            style: TextStyle(color: Colors.grey),
-                          ),
-                        ),
-                      )
-                    : DataTable(
-                        headingRowColor: WidgetStateProperty.all(
-                          const Color(0xFFF8FAFC),
-                        ),
-                        columns: const [
-                          DataColumn(
-                            label: Text(
-                              "Nome",
-                              style: TextStyle(fontWeight: FontWeight.bold),
-                            ),
-                          ),
-                          DataColumn(
-                            label: Text(
-                              "Perfil / Cargo",
-                              style: TextStyle(fontWeight: FontWeight.bold),
-                            ),
-                          ),
-                          DataColumn(
-                            label: Text(
-                              "E-mail",
-                              style: TextStyle(fontWeight: FontWeight.bold),
-                            ),
-                          ),
-                          DataColumn(
-                            label: Text(
-                              "Telefone",
-                              style: TextStyle(fontWeight: FontWeight.bold),
-                            ),
-                          ),
-                          DataColumn(
-                            label: Text(
-                              "Ações",
-                              style: TextStyle(fontWeight: FontWeight.bold),
-                            ),
-                          ),
-                        ],
-                        rows: funcionarios.map((func) {
-                          return DataRow(
-                            cells: [
-                              DataCell(
-                                Text(
-                                  func['nome'] ?? 'Sem Nome',
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w500,
-                                  ),
-                                ),
-                              ),
-                              DataCell(
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 10,
-                                    vertical: 4,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: Colors.blue.withAlpha(25),
-                                    borderRadius: BorderRadius.circular(20),
-                                  ),
-                                  child: Text(
-                                    func['perfil'] ?? 'Funcionário',
-                                    style: const TextStyle(
-                                      color: Colors.blue,
-                                      fontWeight: FontWeight.bold,
-                                      fontSize: 12,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                              DataCell(Text(func['email'] ?? '')),
-                              DataCell(
-                                Text(func['telefone'] ?? 'Não informado'),
-                              ),
-                              DataCell(
-                                TextButton(
-                                  onPressed: () {},
-                                  child: const Text(
-                                    "Ver Detalhes",
-                                    style: TextStyle(color: Color(0xFF6366F1)),
-                                  ),
-                                ),
-                              ),
-                            ],
-                          );
-                        }).toList(),
-                      ),
-              ),
+              _tabelaDaEquipe(funcionarios),
             ],
           ),
+        );
+      },
+    );
+  }
+
+  /// Equipe da escola: tabela no computador, cartões no celular.
+  Widget _tabelaDaEquipe(List<Map<String, dynamic>> funcionarios) {
+    String texto(Object? valor, String padrao) {
+      final t = '${valor ?? ''}'.trim();
+      return t.isEmpty ? padrao : t;
+    }
+
+    final barra = BarraDaTabela(
+      titulo: "Equipe",
+      detalhe: "${funcionarios.length} pessoa(s)",
+    );
+    return LayoutBuilder(
+      builder: (context, limites) {
+        if (limites.maxWidth < 600) {
+          return CartaoDaTabela(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                barra,
+                const Divider(height: 1, color: EstilosApp.border),
+                if (funcionarios.isEmpty)
+                  const AvisoDaTabela(
+                    "Nenhum funcionário encontrado na base de dados.",
+                  ),
+                for (final (i, func) in funcionarios.indexed) ...[
+                  if (i > 0) const Divider(height: 1, color: EstilosApp.border),
+                  Padding(
+                    padding: const EdgeInsets.all(14),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: CelulaPessoa(
+                            nome: texto(func['nome'], 'Sem nome'),
+                            detalhe: [
+                              texto(func['email'], ''),
+                              texto(func['telefone'], ''),
+                            ].where((t) => t.isNotEmpty).join(' · '),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        EtiquetaStatus.info(
+                          texto(func['perfil'], 'Funcionário'),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          );
+        }
+        return TabelaDoSistema(
+          larguraMinima: 760,
+          barra: barra,
+          colunas: const [
+            ColunaTabela("Nome", flex: 3),
+            ColunaTabela("Perfil / cargo", largura: 170),
+            ColunaTabela("E-mail", flex: 3),
+            ColunaTabela("Telefone", flex: 2),
+          ],
+          vazio: const AvisoDaTabela(
+            "Nenhum funcionário encontrado na base de dados.",
+          ),
+          linhas: [
+            for (final func in funcionarios)
+              LinhaDaTabela([
+                CelulaPessoa(nome: texto(func['nome'], 'Sem nome')),
+                EtiquetaStatus.info(texto(func['perfil'], 'Funcionário')),
+                Text(
+                  texto(func['email'], '—'),
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(color: EstilosApp.rotuloCampo),
+                ),
+                Text(
+                  texto(func['telefone'], 'Não informado'),
+                  style: const TextStyle(color: EstilosApp.rotuloCampo),
+                ),
+              ]),
+          ],
         );
       },
     );
@@ -1376,7 +1366,11 @@ class _TelaDiretoriaState extends State<TelaDiretoria> {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            const Icon(Icons.settings, size: 64, color: Colors.grey),
+            const Icon(
+              Icons.settings,
+              size: 64,
+              color: EstilosApp.textoSecundario,
+            ),
             const SizedBox(height: 16),
             Text(
               "Seção: $section",

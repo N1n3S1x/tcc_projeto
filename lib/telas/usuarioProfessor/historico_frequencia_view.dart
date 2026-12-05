@@ -5,6 +5,7 @@ import 'package:sistema_tcc_final/service/texto.dart';
 import 'package:sistema_tcc_final/telas/usuarioProfessor/acoes/professorServices.dart'
     show Presenca;
 import 'package:sistema_tcc_final/utils/estilos_app.dart';
+import 'package:sistema_tcc_final/widgets/tabela.dart';
 
 // ============================================================================
 // FREQUÊNCIA → AULAS REGISTRADAS
@@ -73,13 +74,7 @@ class _HistoricoFrequenciaState extends State<HistoricoFrequencia> {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: Colors.grey.shade200),
-      ),
+    return CartaoDaTabela(
       child: FutureBuilder<_Dados>(
         future: _dados,
         builder: (context, estado) {
@@ -112,7 +107,7 @@ class _HistoricoFrequenciaState extends State<HistoricoFrequencia> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               _cabecalho(dados),
-              const Divider(height: 1, color: Color(0xFFE2E8F0)),
+              const Divider(height: 1, color: EstilosApp.border),
               if (dados.chamadas.isEmpty)
                 Padding(
                   padding: const EdgeInsets.all(24),
@@ -162,14 +157,17 @@ class _HistoricoFrequenciaState extends State<HistoricoFrequencia> {
                 style: const TextStyle(
                   fontSize: 18,
                   fontWeight: FontWeight.bold,
-                  color: Color(0xFF0F172A),
+                  color: EstilosApp.tituloCartao,
                 ),
               ),
               if (media != null)
                 Text(
                   "Frequência média da turma nesta disciplina: "
                   "${formatarPercentual(media)}",
-                  style: const TextStyle(fontSize: 13, color: Colors.black54),
+                  style: const TextStyle(
+                    fontSize: 13,
+                    color: EstilosApp.textoSecundario,
+                  ),
                 ),
             ],
           ),
@@ -264,7 +262,7 @@ class _AulaRegistrada extends StatelessWidget {
             ),
           ],
         ),
-        const Divider(height: 1, color: Color(0xFFE2E8F0)),
+        const Divider(height: 1, color: EstilosApp.border),
       ],
     );
   }
@@ -276,80 +274,129 @@ class _EtiquetaPresenca extends StatelessWidget {
   const _EtiquetaPresenca(this.presenca);
 
   @override
-  Widget build(BuildContext context) {
-    final (texto, cor) = switch (presenca) {
-      Presenca.presente => ("Presente", EstilosApp.primaryGreen),
-      Presenca.falta => ("Falta", EstilosApp.primaryRed),
-      Presenca.justificada => ("Justificada", EstilosApp.primaryYellow),
-    };
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-      decoration: BoxDecoration(
-        color: cor.withAlpha(25),
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Text(
-        texto,
-        style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: cor),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => switch (presenca) {
+    Presenca.presente => const EtiquetaStatus.sucesso("Presente"),
+    Presenca.falta => const EtiquetaStatus.perigo("Falta"),
+    Presenca.justificada => const EtiquetaStatus.aviso("Justificada"),
+  };
 }
 
 // ---------------------------------------------------------------------------
 // Por aluno: frequência somada nesta turma e disciplina
 // ---------------------------------------------------------------------------
-class _TabelaPorAluno extends StatelessWidget {
+class _TabelaPorAluno extends StatefulWidget {
   final _Dados dados;
 
   const _TabelaPorAluno({required this.dados});
 
   @override
-  Widget build(BuildContext context) {
+  State<_TabelaPorAluno> createState() => _TabelaPorAlunoState();
+}
+
+class _TabelaPorAlunoState extends State<_TabelaPorAluno> {
+  // Começa pelo nome; clicar num título ordena por aquela coluna
+  OrdemTabela _ordem = const OrdemTabela(0);
+
+  static const _colunas = [
+    ColunaTabela("Aluno", flex: 3, ordenavel: true),
+    ColunaTabela("Aulas", largura: 104, numerica: true, ordenavel: true),
+    ColunaTabela("Presenças", largura: 140, numerica: true, ordenavel: true),
+    ColunaTabela("Faltas", largura: 104, numerica: true, ordenavel: true),
+    ColunaTabela("Justificadas", largura: 160, numerica: true, ordenavel: true),
+    ColunaTabela("Frequência", largura: 190, ordenavel: true),
+  ];
+
+  List<FrequenciaNaDisciplina> _linhas() {
+    final dados = widget.dados;
+    Comparable chave(FrequenciaNaDisciplina l) => switch (_ordem.coluna) {
+      1 => l.aulas,
+      2 => l.presencas,
+      3 => l.faltas,
+      4 => l.justificadas,
+      5 => l.percentual ?? -1,
+      _ => dados.nome(l.alunoId).toLowerCase(),
+    };
     final linhas = frequenciaPorAluno(dados.chamadas)
-      ..sort((a, b) => dados.nome(a.alunoId).compareTo(dados.nome(b.alunoId)));
-    // Ocupa a largura do cartão; em tela estreita, rola na horizontal
+      ..sort((a, b) {
+        final c = chave(a).compareTo(chave(b));
+        // Empate: pelo nome, para a ordem não "pular"
+        final desempate = c != 0
+            ? c
+            : dados.nome(a.alunoId).compareTo(dados.nome(b.alunoId));
+        return _ordem.crescente ? desempate : -desempate;
+      });
+    return linhas;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final dados = widget.dados;
+    final linhas = _linhas();
     return LayoutBuilder(
-      builder: (context, limites) => SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        child: ConstrainedBox(
-          constraints: BoxConstraints(minWidth: limites.maxWidth),
-          child: DataTable(
-            headingRowColor: WidgetStateProperty.all(const Color(0xFFF8FAFC)),
-            columns: const [
-              DataColumn(label: Text("Aluno")),
-              DataColumn(label: Text("Aulas"), numeric: true),
-              DataColumn(label: Text("Presenças"), numeric: true),
-              DataColumn(label: Text("Faltas"), numeric: true),
-              DataColumn(label: Text("Justificadas"), numeric: true),
-              DataColumn(label: Text("Frequência"), numeric: true),
-            ],
-            rows: [
-              for (final linha in linhas)
-                DataRow(
-                  cells: [
-                    DataCell(Text(dados.nome(linha.alunoId))),
-                    DataCell(Text('${linha.aulas}')),
-                    DataCell(Text('${linha.presencas}')),
-                    DataCell(Text('${linha.faltas}')),
-                    DataCell(Text('${linha.justificadas}')),
-                    DataCell(
-                      Text(
-                        formatarPercentual(linha.percentual),
-                        style: TextStyle(
-                          fontWeight: FontWeight.bold,
-                          color: (linha.percentual ?? 100) < frequenciaMinima
-                              ? EstilosApp.primaryRed
-                              : EstilosApp.primaryGreen,
-                        ),
+      builder: (context, limites) {
+        // Celular: um aluno por linha, com a frequência em destaque
+        if (limites.maxWidth < 600) {
+          return Column(
+            children: [
+              for (final (i, linha) in linhas.indexed) ...[
+                if (i > 0) const Divider(height: 1, color: EstilosApp.border),
+                Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 12,
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      CelulaPessoa(
+                        nome: dados.nome(linha.alunoId),
+                        detalhe: [
+                          _plural(linha.aulas, "aula", "aulas"),
+                          _plural(linha.presencas, "presença", "presenças"),
+                          _plural(linha.faltas, "falta", "faltas"),
+                          if (linha.justificadas > 0)
+                            _plural(
+                              linha.justificadas,
+                              "justificada",
+                              "justificadas",
+                            ),
+                        ].join(' · '),
                       ),
-                    ),
-                  ],
+                      const SizedBox(height: 8),
+                      Row(
+                        children: [
+                          const RotuloPequeno('Frequência'),
+                          const SizedBox(width: 8),
+                          Flexible(child: BarraFrequencia(linha.percentual)),
+                        ],
+                      ),
+                    ],
+                  ),
                 ),
+              ],
             ],
-          ),
-        ),
-      ),
+          );
+        }
+        return TabelaDoSistema(
+          moldura: false,
+          larguraMinima: 900,
+          colunas: _colunas,
+          ordem: _ordem,
+          aoOrdenar: (coluna) =>
+              setState(() => _ordem = _ordem.alternar(coluna)),
+          linhas: [
+            for (final linha in linhas)
+              LinhaDaTabela([
+                CelulaPessoa(nome: dados.nome(linha.alunoId)),
+                Text('${linha.aulas}', style: estiloNumero),
+                Text('${linha.presencas}', style: estiloNumero),
+                Text('${linha.faltas}', style: estiloNumero),
+                Text('${linha.justificadas}', style: estiloNumero),
+                BarraFrequencia(linha.percentual),
+              ]),
+          ],
+        );
+      },
     );
   }
 }

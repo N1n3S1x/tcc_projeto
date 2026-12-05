@@ -6,6 +6,7 @@ import 'package:sistema_tcc_final/service/Model/DataBase/bancoDados.dart';
 import 'package:sistema_tcc_final/telas/tela_login.dart';
 import 'package:sistema_tcc_final/telas/usuarioProfessor/atividades_publicadas_view.dart';
 import 'package:sistema_tcc_final/telas/usuarioProfessor/frequencia_view.dart';
+import 'package:sistema_tcc_final/telas/usuarioProfessor/listas_celular.dart';
 import 'package:sistema_tcc_final/telas/usuarioProfessor/perfil_professor_view.dart';
 
 // AJUSTE ESTES IMPORTS CONFORME O SEU PROJETO
@@ -17,6 +18,7 @@ import 'package:sistema_tcc_final/telas/usuarioProfessor/acoes/professorServices
 import 'package:sistema_tcc_final/utils/estilos_app.dart';
 import 'package:sistema_tcc_final/widgets/buttons/bortaoSair.dart';
 import 'package:sistema_tcc_final/widgets/navegador_telas.dart';
+import 'package:sistema_tcc_final/widgets/tabela.dart';
 
 // ============================================================================
 // ESTRUTURA PRINCIPAL (Com StreamBuilder - Padrão TCC)
@@ -181,7 +183,10 @@ class _TelaProfessorState extends State<TelaProfessor> {
                         ),
                         Text(
                           "Painel Docente",
-                          style: TextStyle(color: Colors.white70, fontSize: 14),
+                          style: TextStyle(
+                            color: EstilosApp.textLightSecundario,
+                            fontSize: 14,
+                          ),
                         ),
                       ],
                     ),
@@ -302,7 +307,7 @@ class _TelaProfessorState extends State<TelaProfessor> {
       children: [
         const Text(
           "Logado como",
-          style: TextStyle(color: Colors.white54, fontSize: 12),
+          style: TextStyle(color: EstilosApp.textLightSecundario, fontSize: 12),
         ),
         const SizedBox(height: 4),
         Text(
@@ -314,7 +319,10 @@ class _TelaProfessorState extends State<TelaProfessor> {
         ),
         Text(
           prof.email ?? 'Email não disponível',
-          style: const TextStyle(color: Colors.white70, fontSize: 13),
+          style: const TextStyle(
+            color: EstilosApp.textLightSecundario,
+            fontSize: 13,
+          ),
         ),
         const SizedBox(height: 16),
         SizedBox(width: 228, child: BotaoSair1()),
@@ -340,7 +348,7 @@ class _TelaProfessorState extends State<TelaProfessor> {
         IconButton(
           onPressed: () =>
               NavegadorTelas().navegarSemRetorno(context, const TelaLogin()),
-          icon: const Icon(Icons.exit_to_app, color: Colors.redAccent),
+          icon: const Icon(Icons.exit_to_app, color: EstilosApp.perigo),
           tooltip: "Sair do sistema",
         ),
       ],
@@ -363,7 +371,7 @@ class _TelaProfessorState extends State<TelaProfessor> {
             child: Center(
               child: Ink(
                 decoration: const ShapeDecoration(
-                  color: EstilosApp.cinzaClaro,
+                  color: EstilosApp.superficieSuave,
                   shape: CircleBorder(),
                 ),
                 child: IconButton(
@@ -522,12 +530,20 @@ class _LancarNotasViewState extends State<LancarNotasView> {
     );
 
     int indexBim = getIndexBimestre();
+    final antigos = _controladoresNotas.values.toList();
     _controladoresNotas.clear();
+    // Os campos da tabela antiga ainda usam estes até a próxima montagem
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      for (final c in antigos) {
+        c.dispose();
+      }
+    });
 
     for (var aluno in alunos) {
       double notaAtual = aluno['notas'][indexBim];
       _controladoresNotas[aluno['uid']] = TextEditingController(
-        text: notaAtual > 0 ? notaAtual.toString() : '',
+        // "7,5" como no resto do app (lerNota aceita vírgula e ponto)
+        text: notaAtual > 0 ? formatarNota(notaAtual) : '',
       );
     }
 
@@ -563,7 +579,7 @@ class _LancarNotasViewState extends State<LancarNotasView> {
           content: Text(
             'Nota inválida para $nomes. Use um número de 0 a 10. Nenhuma nota foi salva.',
           ),
-          backgroundColor: Colors.red,
+          backgroundColor: EstilosApp.perigo,
         ),
       );
       return;
@@ -621,16 +637,95 @@ class _LancarNotasViewState extends State<LancarNotasView> {
                 ? 'Todas as notas foram salvas com sucesso!$avisoIA'
                 : 'Erro ao salvar algumas notas.$avisoIA',
           ),
-          backgroundColor: sucessoGeral ? Colors.green : Colors.red,
+          backgroundColor: sucessoGeral
+              ? EstilosApp.sucesso
+              : EstilosApp.perigo,
         ),
       );
     }
   }
 
+  /// Notas alteradas e inválidas, para o aviso e o botão "Salvar notas".
+  (int, int) _contarMudancas() {
+    final bimestre = getIndexBimestre();
+    var alteradas = 0, invalidas = 0;
+    for (final aluno in _alunosCarregados) {
+      final controlador = _controladoresNotas[aluno['uid']];
+      if (controlador == null) continue;
+      switch (estadoDaNota(
+        controlador.text,
+        notaSalvaDoAluno(aluno, bimestre),
+      )) {
+        case EstadoNota.alterada:
+          alteradas++;
+        case EstadoNota.invalida:
+          invalidas++;
+        case EstadoNota.salva || EstadoNota.semNota:
+          break;
+      }
+    }
+    return (alteradas, invalidas);
+  }
+
+  /// Reconstrói só o aviso e o botão quando uma nota muda.
+  Widget _aoMudarNotas(Widget Function(int alteradas, int invalidas) montar) {
+    return ListenableBuilder(
+      listenable: Listenable.merge(_controladoresNotas.values.toList()),
+      builder: (context, _) {
+        final (alteradas, invalidas) = _contarMudancas();
+        return montar(alteradas, invalidas);
+      },
+    );
+  }
+
+  String _avisoDasNotas(int alteradas, int invalidas, {bool curto = false}) {
+    if (invalidas > 0) {
+      final n = invalidas == 1
+          ? '1 nota inválida'
+          : '$invalidas notas inválidas';
+      return curto ? n : '$n: corrija antes de salvar';
+    }
+    if (alteradas > 0) {
+      if (curto) {
+        return alteradas == 1
+            ? '1 nota não salva'
+            : '$alteradas notas não salvas';
+      }
+      return alteradas == 1
+          ? '1 nota alterada, ainda não salva'
+          : '$alteradas notas alteradas, ainda não salvas';
+    }
+    return curto ? 'Nenhuma alteração' : '';
+  }
+
+  Color _corDoAviso(int alteradas, int invalidas) => invalidas > 0
+      ? EstilosApp.perigoTexto
+      : alteradas > 0
+      ? EstilosApp.avisoTexto
+      : EstilosApp.textoSecundario;
+
+  Widget _botaoSalvar(int alteradas, int invalidas, {bool alto = false}) {
+    return ElevatedButton.icon(
+      onPressed: _isLoadingTabela || alteradas == 0 || invalidas > 0
+          ? null
+          : _salvarTodasNotas,
+      icon: const Icon(Icons.save_outlined, size: 20),
+      label: const Text("Salvar notas"),
+      style: alto
+          ? ElevatedButton.styleFrom(minimumSize: const Size(0, 48))
+          : null,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(32),
+    // Celular: filtros na largura toda, a lista no lugar da tabela e o botão
+    // de salvar numa barra fixa embaixo
+    final estreito =
+        MediaQuery.sizeOf(context).width < larguraMinimaTabelaProfessor;
+    final temAlunos = !_isLoadingTabela && _alunosCarregados.isNotEmpty;
+    final conteudo = SingleChildScrollView(
+      padding: EdgeInsets.all(margemDaTela(context)),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -639,329 +734,232 @@ class _LancarNotasViewState extends State<LancarNotasView> {
             style: TextStyle(
               fontSize: 28,
               fontWeight: FontWeight.bold,
-              color: EstilosApp.textDark,
+              color: EstilosApp.tituloCartao,
             ),
           ),
+          const SizedBox(height: 4),
           const Text(
-            "Registre as notas dos alunos por disciplina e bimestre",
-            style: TextStyle(color: Colors.black87),
+            "Registre as notas dos alunos por disciplina e bimestre. As notas vão de 0 a 10.",
+            style: TextStyle(color: EstilosApp.textoSecundario),
           ),
           const SizedBox(height: 24),
 
           // FILTROS
-          Container(
-            padding: const EdgeInsets.all(24),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: EstilosApp.border),
-            ),
-            child: Wrap(
-              spacing: 16,
-              runSpacing: 16,
-              children: [
-                SizedBox(
-                  width: 200,
-                  child: _construirDropdownStateful(
-                    "Turma",
-                    widget.professor.turmas.isEmpty
-                        ? ["Nenhuma turma vinculada"]
-                        : widget.professor.turmas,
-                    _turmaSelecionada,
-                    (val) {
-                      _turmaSelecionada = val!;
-                      _carregarAlunos();
-                    },
-                  ),
+          Wrap(
+            spacing: 16,
+            runSpacing: 16,
+            children: [
+              SizedBox(
+                width: estreito ? double.infinity : 200,
+                child: _construirDropdownStateful(
+                  "Turma",
+                  widget.professor.turmas.isEmpty
+                      ? ["Nenhuma turma vinculada"]
+                      : widget.professor.turmas,
+                  _turmaSelecionada,
+                  (val) {
+                    _turmaSelecionada = val!;
+                    _carregarAlunos();
+                  },
                 ),
-                SizedBox(
-                  width: 200,
-                  child: _construirDropdownStateful(
-                    "Disciplina",
-                    widget.professor.disciplinas,
-                    _disciplinaSelecionada,
-                    (val) {
-                      _disciplinaSelecionada = val;
-                      _carregarAlunos();
-                    },
-                  ),
+              ),
+              SizedBox(
+                width: estreito ? double.infinity : 200,
+                child: _construirDropdownStateful(
+                  "Disciplina",
+                  widget.professor.disciplinas,
+                  _disciplinaSelecionada,
+                  (val) {
+                    _disciplinaSelecionada = val;
+                    _carregarAlunos();
+                  },
                 ),
-                SizedBox(
-                  width: 200,
-                  child: _construirDropdownStateful(
-                    "Bimestre",
-                    [
-                      "1º Bimestre",
-                      "2º Bimestre",
-                      "3º Bimestre",
-                      "4º Bimestre",
-                    ],
-                    _bimestreSelecionado,
-                    (val) {
-                      _bimestreSelecionado = val!;
-                      _carregarAlunos();
-                    },
-                  ),
+              ),
+              SizedBox(
+                width: estreito ? double.infinity : 200,
+                child: _construirDropdownStateful(
+                  "Bimestre",
+                  ["1º Bimestre", "2º Bimestre", "3º Bimestre", "4º Bimestre"],
+                  _bimestreSelecionado,
+                  (val) {
+                    _bimestreSelecionado = val!;
+                    _carregarAlunos();
+                  },
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
           const SizedBox(height: 24),
-
-          // CARTÃO DA TABELA DE ALUNOS (DESIGN MODERNO COM DIVISÓRIAS)
-          Container(
-            width: double.infinity,
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: Colors.grey.shade200),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+          estreito ? _cartaoCelular() : _tabelaDeNotas(),
+        ],
+      ),
+    );
+    if (!estreito || !temAlunos) return conteudo;
+    return Column(
+      children: [
+        Expanded(child: conteudo),
+        // Barra fixa: o aviso e o botão ficam à vista enquanto a lista rola
+        Container(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+          decoration: const BoxDecoration(
+            color: Colors.white,
+            border: Border(top: BorderSide(color: EstilosApp.border)),
+          ),
+          child: _aoMudarNotas(
+            (alteradas, invalidas) => Row(
               children: [
-                Padding(
-                  padding: const EdgeInsets.all(24.0),
+                Expanded(
                   child: Text(
-                    "Alunos - ${_turmaSelecionada ?? ''}",
-                    style: const TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.bold,
-                      color: Color(0xFF0F172A),
+                    _avisoDasNotas(alteradas, invalidas, curto: true),
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w500,
+                      color: _corDoAviso(alteradas, invalidas),
                     ),
                   ),
                 ),
-
-                if (_isLoadingTabela)
-                  const Center(
-                    child: Padding(
-                      padding: EdgeInsets.all(32),
-                      child: CircularProgressIndicator(),
-                    ),
-                  )
-                else if (_alunosCarregados.isEmpty)
-                  const Padding(
-                    padding: EdgeInsets.all(24.0),
-                    child: Text("Nenhum aluno encontrado."),
-                  )
-                else
-                  SizedBox(
-                    width: double.infinity,
-                    child: DataTable(
-                      headingRowColor: WidgetStateProperty.all(
-                        const Color(0xFFF8FAFC),
-                      ),
-                      dividerThickness: 1,
-                      dataRowMinHeight: 70,
-                      dataRowMaxHeight: 70,
-                      columnSpacing: 20,
-                      horizontalMargin: 24,
-                      columns: [
-                        DataColumn(
-                          label: Row(
-                            children: const [
-                              Text(
-                                "Matrícula",
-                                style: TextStyle(
-                                  fontWeight: FontWeight.bold,
-                                  color: Color(0xFF334155),
-                                ),
-                              ),
-                              SizedBox(width: 12),
-                              VerticalDivider(
-                                color: Color(0xFFE2E8F0),
-                                thickness: 1,
-                                width: 20,
-                              ),
-                            ],
-                          ),
-                        ),
-                        DataColumn(
-                          label: Row(
-                            children: const [
-                              Text(
-                                "Aluno",
-                                style: TextStyle(
-                                  fontWeight: FontWeight.bold,
-                                  color: Color(0xFF334155),
-                                ),
-                              ),
-                              SizedBox(width: 12),
-                              VerticalDivider(
-                                color: Color(0xFFE2E8F0),
-                                thickness: 1,
-                                width: 20,
-                              ),
-                            ],
-                          ),
-                        ),
-                        DataColumn(
-                          label: Row(
-                            children: const [
-                              Text(
-                                "Turma",
-                                style: TextStyle(
-                                  fontWeight: FontWeight.bold,
-                                  color: Color(0xFF334155),
-                                ),
-                              ),
-                              SizedBox(width: 12),
-                              VerticalDivider(
-                                color: Color(0xFFE2E8F0),
-                                thickness: 1,
-                                width: 20,
-                              ),
-                            ],
-                          ),
-                        ),
-                        const DataColumn(
-                          label: Text(
-                            "Nota (0-10)",
-                            style: TextStyle(
-                              fontWeight: FontWeight.bold,
-                              color: Color(0xFF334155),
-                            ),
-                          ),
-                        ),
-                      ],
-                      rows: _alunosCarregados.map((aluno) {
-                        return DataRow(
-                          cells: [
-                            DataCell(
-                              Row(
-                                children: [
-                                  Text(
-                                    aluno['matricula'].toString(),
-                                    style: const TextStyle(
-                                      color: Color(0xFF475569),
-                                    ),
-                                  ),
-                                  const Spacer(),
-                                  const VerticalDivider(
-                                    color: Color(0xFFF1F5F9),
-                                    thickness: 1,
-                                    width: 20,
-                                  ),
-                                ],
-                              ),
-                            ),
-                            DataCell(
-                              Row(
-                                children: [
-                                  Text(
-                                    aluno['nome'],
-                                    style: const TextStyle(
-                                      color: Color(0xFF334155),
-                                      fontWeight: FontWeight.w500,
-                                    ),
-                                  ),
-                                  const Spacer(),
-                                  const VerticalDivider(
-                                    color: Color(0xFFF1F5F9),
-                                    thickness: 1,
-                                    width: 20,
-                                  ),
-                                ],
-                              ),
-                            ),
-                            DataCell(
-                              Row(
-                                children: [
-                                  Text(
-                                    _turmaSelecionada ?? '',
-                                    style: const TextStyle(
-                                      color: Color(0xFF475569),
-                                    ),
-                                  ),
-                                  const Spacer(),
-                                  const VerticalDivider(
-                                    color: Color(0xFFF1F5F9),
-                                    thickness: 1,
-                                    width: 20,
-                                  ),
-                                ],
-                              ),
-                            ),
-                            DataCell(
-                              SizedBox(
-                                width: 85,
-                                child: TextField(
-                                  controller: _controladoresNotas[aluno['uid']],
-                                  keyboardType: TextInputType.number,
-                                  textAlign: TextAlign.center,
-                                  style: const TextStyle(
-                                    color: Color(0xFF475569),
-                                  ),
-                                  decoration: InputDecoration(
-                                    hintText: "0.0",
-                                    hintStyle: TextStyle(
-                                      color: Colors.grey.shade400,
-                                    ),
-                                    contentPadding: const EdgeInsets.symmetric(
-                                      vertical: 12,
-                                      horizontal: 8,
-                                    ),
-                                    border: OutlineInputBorder(
-                                      borderRadius: BorderRadius.circular(8),
-                                      borderSide: BorderSide(
-                                        color: Colors.grey.shade300,
-                                      ),
-                                    ),
-                                    enabledBorder: OutlineInputBorder(
-                                      borderRadius: BorderRadius.circular(8),
-                                      borderSide: BorderSide(
-                                        color: Colors.grey.shade300,
-                                      ),
-                                    ),
-                                    focusedBorder: OutlineInputBorder(
-                                      borderRadius: BorderRadius.circular(8),
-                                      borderSide: const BorderSide(
-                                        color: Color(0xFF5546FF),
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ],
-                        );
-                      }).toList(),
-                    ),
-                  ),
-
-                const Divider(
-                  height: 1,
-                  thickness: 1,
-                  color: Color(0xFFE2E8F0),
-                ),
-
-                Padding(
-                  padding: const EdgeInsets.all(24.0),
-                  child: ElevatedButton.icon(
-                    onPressed: _isLoadingTabela ? null : _salvarTodasNotas,
-                    icon: const Icon(
-                      Icons.save_outlined,
-                      color: Colors.white,
-                      size: 20,
-                    ),
-                    label: const Text(
-                      "Salvar Notas",
-                      style: TextStyle(color: Colors.white),
-                    ),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFF5546FF),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 24,
-                        vertical: 18,
-                      ),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                    ),
-                  ),
-                ),
+                const SizedBox(width: 12),
+                _botaoSalvar(alteradas, invalidas, alto: true),
               ],
             ),
           ),
+        ),
+      ],
+    );
+  }
+
+  String get _detalheDaTurma =>
+      "${_alunosCarregados.length} aluno(s) · "
+      "${_disciplinaSelecionada ?? ''} · ${_bimestreSelecionado.toLowerCase()}";
+
+  Widget _tabelaDeNotas() {
+    final bimestre = getIndexBimestre();
+    const colunas = [
+      ColunaTabela("Aluno", flex: 3),
+      ColunaTabela("Turma", flex: 1),
+      ColunaTabela("Nota (0 a 10)", largura: 140),
+      ColunaTabela("Estado", largura: 230),
+    ];
+    final barra = BarraDaTabela(
+      titulo: "Alunos · ${_turmaSelecionada ?? ''}",
+      detalhe: _alunosCarregados.isEmpty ? null : _detalheDaTurma,
+      acoes: [
+        if (_alunosCarregados.isNotEmpty)
+          _aoMudarNotas(
+            (alteradas, invalidas) => Wrap(
+              spacing: 16,
+              runSpacing: 8,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Text(
+                  _avisoDasNotas(alteradas, invalidas),
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w500,
+                    color: _corDoAviso(alteradas, invalidas),
+                  ),
+                ),
+                _botaoSalvar(alteradas, invalidas),
+              ],
+            ),
+          ),
+      ],
+    );
+    if (_isLoadingTabela) {
+      return CartaoDaTabela(
+        child: Column(
+          children: [
+            barra,
+            const Divider(height: 1, color: EstilosApp.border),
+            const Padding(
+              padding: EdgeInsets.all(32),
+              child: Center(child: CircularProgressIndicator()),
+            ),
+          ],
+        ),
+      );
+    }
+    return TabelaDoSistema(
+      colunas: colunas,
+      larguraMinima: 640,
+      barra: barra,
+      vazio: const AvisoDaTabela("Nenhum aluno encontrado nesta turma."),
+      linhas: [
+        for (final aluno in _alunosCarregados)
+          LinhaDaTabela([
+            CelulaPessoa(
+              nome: '${aluno['nome']}',
+              detalhe: 'Matrícula ${aluno['matricula']}',
+            ),
+            Text(
+              _turmaSelecionada ?? '',
+              style: const TextStyle(color: EstilosApp.rotuloCampo),
+            ),
+            CampoNota(
+              alunoId: '${aluno['uid']}',
+              nomeAluno: '${aluno['nome']}',
+              controlador: _controladoresNotas[aluno['uid']]!,
+              notaSalva: notaSalvaDoAluno(aluno, bimestre),
+            ),
+            ValueListenableBuilder<TextEditingValue>(
+              valueListenable: _controladoresNotas[aluno['uid']]!,
+              builder: (context, valor, _) => IndicadorEstadoNota(
+                estadoDaNota(valor.text, notaSalvaDoAluno(aluno, bimestre)),
+              ),
+            ),
+          ]),
+      ],
+    );
+  }
+
+  /// Celular: o mesmo cartão, com uma linha por aluno no lugar da tabela.
+  Widget _cartaoCelular() {
+    return CartaoDaTabela(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Container(
+            color: EstilosApp.superficieSuave,
+            padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 2,
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.end,
+              children: [
+                Text(
+                  "Alunos · ${_turmaSelecionada ?? ''}",
+                  style: const TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w600,
+                    color: EstilosApp.tituloCartao,
+                  ),
+                ),
+                if (_alunosCarregados.isNotEmpty)
+                  Text(
+                    "${_alunosCarregados.length} aluno(s) · nota de 0 a 10",
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: EstilosApp.textoSecundario,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          const Divider(height: 1, color: EstilosApp.border),
+          if (_isLoadingTabela)
+            const Padding(
+              padding: EdgeInsets.all(32),
+              child: Center(child: CircularProgressIndicator()),
+            )
+          else if (_alunosCarregados.isEmpty)
+            const AvisoDaTabela("Nenhum aluno encontrado nesta turma.")
+          else
+            ListaNotasCelular(
+              alunos: _alunosCarregados,
+              controladores: _controladoresNotas,
+              bimestre: getIndexBimestre(),
+            ),
         ],
       ),
     );
@@ -1135,7 +1133,7 @@ class _LancarAtividadesViewState extends State<LancarAtividadesView> {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text('Atividade publicada com sucesso!'),
-            backgroundColor: Colors.green,
+            backgroundColor: EstilosApp.sucesso,
           ),
         );
       }
@@ -1147,7 +1145,7 @@ class _LancarAtividadesViewState extends State<LancarAtividadesView> {
   void _mostrarAviso(String mensagem) {
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(mensagem), backgroundColor: Colors.redAccent),
+        SnackBar(content: Text(mensagem), backgroundColor: EstilosApp.perigo),
       );
     }
   }
@@ -1183,7 +1181,7 @@ class _LancarAtividadesViewState extends State<LancarAtividadesView> {
             decoration: BoxDecoration(
               color: Colors.white,
               borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: Colors.grey.shade200),
+              border: Border.all(color: EstilosApp.border),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -1193,7 +1191,7 @@ class _LancarAtividadesViewState extends State<LancarAtividadesView> {
                   style: TextStyle(
                     fontSize: 18,
                     fontWeight: FontWeight.bold,
-                    color: Color(0xFF0F172A),
+                    color: EstilosApp.tituloCartao,
                   ),
                 ),
                 const SizedBox(height: 24),
@@ -1254,7 +1252,7 @@ class _LancarAtividadesViewState extends State<LancarAtividadesView> {
                       style: TextStyle(
                         fontSize: 14,
                         fontWeight: FontWeight.bold,
-                        color: Color(0xFF0F172A),
+                        color: EstilosApp.tituloCartao,
                       ),
                     ),
                     const SizedBox(height: 8),
@@ -1268,7 +1266,7 @@ class _LancarAtividadesViewState extends State<LancarAtividadesView> {
                           color: const Color(
                             0xFFF8FAFC,
                           ), // Fundo cinza/azulado bem suave (estilo Dashboard moderno)
-                          border: Border.all(color: Colors.grey.shade300),
+                          border: Border.all(color: EstilosApp.bordaCampo),
                           borderRadius: BorderRadius.circular(10),
                         ),
                         child: Row(
@@ -1276,12 +1274,12 @@ class _LancarAtividadesViewState extends State<LancarAtividadesView> {
                             Container(
                               padding: const EdgeInsets.all(10),
                               decoration: BoxDecoration(
-                                color: const Color(0xFFEEF2FF),
+                                color: EstilosApp.primariaSuave,
                                 borderRadius: BorderRadius.circular(8),
                               ),
                               child: const Icon(
                                 Icons.date_range_rounded,
-                                color: Color(0xFF5546FF),
+                                color: EstilosApp.primary,
                                 size: 22,
                               ),
                             ),
@@ -1298,8 +1296,8 @@ class _LancarAtividadesViewState extends State<LancarAtividadesView> {
                                       fontSize: 12,
                                       fontWeight: FontWeight.w600,
                                       color: (_dataInicio != null)
-                                          ? const Color(0xFF5546FF)
-                                          : Colors.grey.shade500,
+                                          ? EstilosApp.primary
+                                          : EstilosApp.textoSecundario,
                                     ),
                                   ),
                                   const SizedBox(height: 4),
@@ -1309,8 +1307,8 @@ class _LancarAtividadesViewState extends State<LancarAtividadesView> {
                                       fontSize: 15,
                                       fontWeight: FontWeight.w500,
                                       color: (_dataInicio == null)
-                                          ? Colors.grey.shade400
-                                          : const Color(0xFF1E293B),
+                                          ? EstilosApp.textoDica
+                                          : EstilosApp.textDark,
                                     ),
                                   ),
                                 ],
@@ -1318,7 +1316,7 @@ class _LancarAtividadesViewState extends State<LancarAtividadesView> {
                             ),
                             const Icon(
                               Icons.arrow_forward_ios_rounded,
-                              color: Colors.grey,
+                              color: EstilosApp.textoSecundario,
                               size: 16,
                             ),
                           ],
@@ -1354,7 +1352,7 @@ class _LancarAtividadesViewState extends State<LancarAtividadesView> {
                       ),
                     ),
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFF5546FF),
+                      backgroundColor: EstilosApp.primary,
                       padding: const EdgeInsets.symmetric(
                         vertical: 18,
                         horizontal: 32,
@@ -1398,7 +1396,7 @@ class _LancarAtividadesViewState extends State<LancarAtividadesView> {
           style: const TextStyle(
             fontSize: 14,
             fontWeight: FontWeight.w500,
-            color: Color(0xFF334155),
+            color: EstilosApp.rotuloCampo,
           ),
         ),
         const SizedBox(height: 8),
@@ -1409,15 +1407,15 @@ class _LancarAtividadesViewState extends State<LancarAtividadesView> {
           decoration: InputDecoration(
             border: OutlineInputBorder(
               borderRadius: BorderRadius.circular(8),
-              borderSide: BorderSide(color: Colors.grey.shade300),
+              borderSide: BorderSide(color: EstilosApp.bordaCampo),
             ),
             enabledBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(8),
-              borderSide: BorderSide(color: Colors.grey.shade300),
+              borderSide: BorderSide(color: EstilosApp.bordaCampo),
             ),
             focusedBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(8),
-              borderSide: const BorderSide(color: Color(0xFF5546FF)),
+              borderSide: const BorderSide(color: EstilosApp.primary),
             ),
             contentPadding: const EdgeInsets.symmetric(horizontal: 16),
           ),
@@ -1444,28 +1442,28 @@ class _LancarAtividadesViewState extends State<LancarAtividadesView> {
           style: const TextStyle(
             fontSize: 14,
             fontWeight: FontWeight.w500,
-            color: Color(0xFF334155),
+            color: EstilosApp.rotuloCampo,
           ),
         ),
         const SizedBox(height: 8),
         TextField(
           controller: controller,
           maxLines: maxLines,
-          style: const TextStyle(color: Color(0xFF334155)),
+          style: const TextStyle(color: EstilosApp.rotuloCampo),
           decoration: InputDecoration(
             hintText: hint,
-            hintStyle: TextStyle(color: Colors.grey.shade400),
+            hintStyle: TextStyle(color: EstilosApp.textoDica),
             border: OutlineInputBorder(
               borderRadius: BorderRadius.circular(8),
-              borderSide: BorderSide(color: Colors.grey.shade300),
+              borderSide: BorderSide(color: EstilosApp.bordaCampo),
             ),
             enabledBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(8),
-              borderSide: BorderSide(color: Colors.grey.shade300),
+              borderSide: BorderSide(color: EstilosApp.bordaCampo),
             ),
             focusedBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(8),
-              borderSide: const BorderSide(color: Color(0xFF5546FF)),
+              borderSide: const BorderSide(color: EstilosApp.primary),
             ),
             contentPadding: const EdgeInsets.symmetric(
               horizontal: 16,
@@ -1567,7 +1565,7 @@ class _OcorrenciasViewState extends State<OcorrenciasView> {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text("Ocorrência registada com sucesso!"),
-            backgroundColor: Colors.green,
+            backgroundColor: EstilosApp.sucesso,
           ),
         );
       }
@@ -1579,7 +1577,7 @@ class _OcorrenciasViewState extends State<OcorrenciasView> {
   void _mostrarAviso(String msg) {
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(msg), backgroundColor: Colors.redAccent),
+        SnackBar(content: Text(msg), backgroundColor: EstilosApp.perigo),
       );
     }
   }
@@ -1611,7 +1609,7 @@ class _OcorrenciasViewState extends State<OcorrenciasView> {
             decoration: BoxDecoration(
               color: Colors.white,
               borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: Colors.grey.shade200),
+              border: Border.all(color: EstilosApp.border),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -1621,7 +1619,7 @@ class _OcorrenciasViewState extends State<OcorrenciasView> {
                   style: TextStyle(
                     fontSize: 18,
                     fontWeight: FontWeight.bold,
-                    color: Color(0xFF0F172A),
+                    color: EstilosApp.tituloCartao,
                   ),
                 ),
                 const SizedBox(height: 24),
@@ -1658,13 +1656,13 @@ class _OcorrenciasViewState extends State<OcorrenciasView> {
                             style: TextStyle(
                               fontSize: 14,
                               fontWeight: FontWeight.w500,
-                              color: Color(0xFF334155),
+                              color: EstilosApp.rotuloCampo,
                             ),
                           ),
                           const SizedBox(height: 8),
                           _isLoadingAlunos
                               ? const LinearProgressIndicator(
-                                  color: Color(0xFF5546FF),
+                                  color: EstilosApp.primary,
                                 )
                               : DropdownButtonFormField<Map<String, dynamic>>(
                                   value: _alunoSelecionado,
@@ -1672,19 +1670,19 @@ class _OcorrenciasViewState extends State<OcorrenciasView> {
                                     border: OutlineInputBorder(
                                       borderRadius: BorderRadius.circular(8),
                                       borderSide: BorderSide(
-                                        color: Colors.grey.shade300,
+                                        color: EstilosApp.bordaCampo,
                                       ),
                                     ),
                                     enabledBorder: OutlineInputBorder(
                                       borderRadius: BorderRadius.circular(8),
                                       borderSide: BorderSide(
-                                        color: Colors.grey.shade300,
+                                        color: EstilosApp.bordaCampo,
                                       ),
                                     ),
                                     focusedBorder: OutlineInputBorder(
                                       borderRadius: BorderRadius.circular(8),
                                       borderSide: const BorderSide(
-                                        color: Color(0xFF5546FF),
+                                        color: EstilosApp.primary,
                                       ),
                                     ),
                                     contentPadding: const EdgeInsets.symmetric(
@@ -1734,29 +1732,29 @@ class _OcorrenciasViewState extends State<OcorrenciasView> {
                       style: TextStyle(
                         fontSize: 14,
                         fontWeight: FontWeight.w500,
-                        color: Color(0xFF334155),
+                        color: EstilosApp.rotuloCampo,
                       ),
                     ),
                     const SizedBox(height: 8),
                     TextField(
                       controller: _descricaoController,
                       maxLines: 4,
-                      style: const TextStyle(color: Color(0xFF334155)),
+                      style: const TextStyle(color: EstilosApp.rotuloCampo),
                       decoration: InputDecoration(
                         hintText: "Descreva detalhadamente o ocorrido...",
-                        hintStyle: TextStyle(color: Colors.grey.shade400),
+                        hintStyle: TextStyle(color: EstilosApp.textoDica),
                         border: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(8),
-                          borderSide: BorderSide(color: Colors.grey.shade300),
+                          borderSide: BorderSide(color: EstilosApp.bordaCampo),
                         ),
                         enabledBorder: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(8),
-                          borderSide: BorderSide(color: Colors.grey.shade300),
+                          borderSide: BorderSide(color: EstilosApp.bordaCampo),
                         ),
                         focusedBorder: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(8),
                           borderSide: const BorderSide(
-                            color: Color(0xFF5546FF),
+                            color: EstilosApp.primary,
                           ),
                         ),
                         contentPadding: const EdgeInsets.symmetric(
@@ -1794,7 +1792,7 @@ class _OcorrenciasViewState extends State<OcorrenciasView> {
                       ),
                     ),
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFF5546FF),
+                      backgroundColor: EstilosApp.primary,
                       padding: const EdgeInsets.symmetric(
                         vertical: 18,
                         horizontal: 32,
@@ -1818,7 +1816,7 @@ class _OcorrenciasViewState extends State<OcorrenciasView> {
             decoration: BoxDecoration(
               color: Colors.white,
               borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: Colors.grey.shade200),
+              border: Border.all(color: EstilosApp.border),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -1828,7 +1826,7 @@ class _OcorrenciasViewState extends State<OcorrenciasView> {
                   style: TextStyle(
                     fontSize: 18,
                     fontWeight: FontWeight.bold,
-                    color: Color(0xFF0F172A),
+                    color: EstilosApp.tituloCartao,
                   ),
                 ),
                 const SizedBox(height: 16),
@@ -1887,8 +1885,8 @@ class _OcorrenciasViewState extends State<OcorrenciasView> {
                                   ? Icons.error_outline
                                   : Icons.check_circle_outline,
                               color: isDisciplinar
-                                  ? Colors.redAccent
-                                  : Colors.green,
+                                  ? EstilosApp.perigo
+                                  : EstilosApp.sucesso,
                               size: 24,
                             ),
                             const SizedBox(width: 16),
@@ -1905,7 +1903,7 @@ class _OcorrenciasViewState extends State<OcorrenciasView> {
                                         style: const TextStyle(
                                           fontWeight: FontWeight.bold,
                                           fontSize: 15,
-                                          color: Color(0xFF0F172A),
+                                          color: EstilosApp.tituloCartao,
                                         ),
                                       ),
                                       Container(
@@ -1915,8 +1913,8 @@ class _OcorrenciasViewState extends State<OcorrenciasView> {
                                         ),
                                         decoration: BoxDecoration(
                                           color: isDisciplinar
-                                              ? Colors.red.shade50
-                                              : Colors.green.shade50,
+                                              ? EstilosApp.perigoFundo
+                                              : EstilosApp.sucessoFundo,
                                           borderRadius: BorderRadius.circular(
                                             6,
                                           ),
@@ -1927,8 +1925,8 @@ class _OcorrenciasViewState extends State<OcorrenciasView> {
                                             fontSize: 12,
                                             fontWeight: FontWeight.bold,
                                             color: isDisciplinar
-                                                ? Colors.red.shade700
-                                                : Colors.green.shade700,
+                                                ? EstilosApp.perigoTexto
+                                                : EstilosApp.sucesso,
                                           ),
                                         ),
                                       ),
@@ -1938,7 +1936,7 @@ class _OcorrenciasViewState extends State<OcorrenciasView> {
                                   Text(
                                     desc,
                                     style: const TextStyle(
-                                      color: Color(0xFF475569),
+                                      color: EstilosApp.textoSecundario,
                                       fontSize: 14,
                                     ),
                                   ),
@@ -1973,7 +1971,7 @@ class _OcorrenciasViewState extends State<OcorrenciasView> {
           style: const TextStyle(
             fontSize: 14,
             fontWeight: FontWeight.w500,
-            color: Color(0xFF334155),
+            color: EstilosApp.rotuloCampo,
           ),
         ),
         const SizedBox(height: 8),
@@ -1984,15 +1982,15 @@ class _OcorrenciasViewState extends State<OcorrenciasView> {
           decoration: InputDecoration(
             border: OutlineInputBorder(
               borderRadius: BorderRadius.circular(8),
-              borderSide: BorderSide(color: Colors.grey.shade300),
+              borderSide: BorderSide(color: EstilosApp.bordaCampo),
             ),
             enabledBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(8),
-              borderSide: BorderSide(color: Colors.grey.shade300),
+              borderSide: BorderSide(color: EstilosApp.bordaCampo),
             ),
             focusedBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(8),
-              borderSide: const BorderSide(color: Color(0xFF5546FF)),
+              borderSide: const BorderSide(color: EstilosApp.primary),
             ),
             contentPadding: const EdgeInsets.symmetric(horizontal: 16),
           ),

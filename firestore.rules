@@ -135,6 +135,11 @@ service cloud.firestore {
       match /privado/{documento} {
         allow read: if ehGestao() || ehDono(alunoId);
         allow write: if ehGestao();
+        // Troca de e-mail feita pelo próprio aluno ("Meu perfil"): só o campo
+        // email, e só com o e-mail que o login já confirmou (o do token)
+        allow update: if ehDono(alunoId) && documento == 'dados'
+                      && alterou().hasOnly(['email'])
+                      && request.resource.data.email == request.auth.token.email;
       }
 
       // O que a escola fez pelo aluno. O registro é assinado por quem criou e, depois

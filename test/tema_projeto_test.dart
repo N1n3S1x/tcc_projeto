@@ -4,7 +4,6 @@ import 'package:sistema_tcc_final/utils/estilos_app.dart';
 
 Future<BuildContext> _montar(
   WidgetTester tester, {
-  Color destaque = EstilosApp.destaque,
   ThemeData? temaDoApp,
 }) async {
   late BuildContext contexto;
@@ -12,7 +11,6 @@ Future<BuildContext> _montar(
     MaterialApp(
       theme: temaDoApp,
       home: TemaDoProjeto(
-        destaque: destaque,
         child: Builder(
           builder: (c) {
             contexto = c;
@@ -30,33 +28,75 @@ void main() {
     tester,
   ) async {
     final tema = Theme.of(await _montar(tester));
-    expect(tema.colorScheme.primary, EstilosApp.destaque);
+    expect(tema.colorScheme.primary, EstilosApp.primary);
     expect(tema.scaffoldBackgroundColor, EstilosApp.background);
 
     final botao = tema.elevatedButtonTheme.style!;
-    expect(botao.backgroundColor!.resolve({}), EstilosApp.destaque);
+    expect(botao.backgroundColor!.resolve({}), EstilosApp.primary);
     expect(botao.foregroundColor!.resolve({}), Colors.white);
     final forma = botao.shape!.resolve({})! as RoundedRectangleBorder;
     expect(forma.borderRadius, BorderRadius.circular(8));
 
     final campos = tema.inputDecorationTheme;
     expect(campos.enabledBorder, isA<OutlineInputBorder>());
-    expect(campos.focusedBorder!.borderSide.color, EstilosApp.destaque);
+    expect(campos.focusedBorder!.borderSide.color, EstilosApp.primary);
 
     expect(tema.appBarTheme.backgroundColor, Colors.white);
     expect(tema.dialogTheme.backgroundColor, Colors.white);
-    expect(tema.tabBarTheme.indicatorColor, EstilosApp.destaque);
+    expect(tema.tabBarTheme.indicatorColor, EstilosApp.primary);
   });
 
-  testWidgets('a Diretoria usa o destaque dela', (tester) async {
-    final tema = Theme.of(
-      await _montar(tester, destaque: EstilosApp.destaqueDiretoria),
-    );
-    expect(tema.colorScheme.primary, EstilosApp.destaqueDiretoria);
+  test('cores de texto e de botão têm contraste AA (4,5:1)', () {
+    double contraste(Color a, Color b) {
+      final (claro, escuro) = a.computeLuminance() > b.computeLuminance()
+          ? (a, b)
+          : (b, a);
+      return (claro.computeLuminance() + 0.05) /
+          (escuro.computeLuminance() + 0.05);
+    }
+
+    // Texto branco sobre a cor (botões, avisos) e a cor como texto em fundo branco
+    const comBranco = {
+      'primary': EstilosApp.primary,
+      'sucesso': EstilosApp.sucesso,
+      'perigo': EstilosApp.perigo,
+      'info': EstilosApp.info,
+      'avisoTexto': EstilosApp.avisoTexto,
+      'textoSecundario': EstilosApp.textoSecundario,
+      'rotuloCampo': EstilosApp.rotuloCampo,
+      'textDark': EstilosApp.textDark,
+    };
+    for (final MapEntry(key: nome, value: cor) in comBranco.entries) {
+      expect(
+        contraste(cor, Colors.white),
+        greaterThanOrEqualTo(4.5),
+        reason: nome,
+      );
+    }
+    // Texto secundário também direto no fundo cinza das telas
     expect(
-      tema.elevatedButtonTheme.style!.backgroundColor!.resolve({}),
-      EstilosApp.destaqueDiretoria,
+      contraste(EstilosApp.textoSecundario, EstilosApp.background),
+      greaterThanOrEqualTo(4.5),
     );
+    // Texto sobre os fundos claros de etiqueta
+    expect(
+      contraste(EstilosApp.primariaEscura, EstilosApp.primariaSuave),
+      greaterThanOrEqualTo(4.5),
+    );
+    expect(
+      contraste(EstilosApp.sucesso, EstilosApp.sucessoFundo),
+      greaterThanOrEqualTo(4.5),
+    );
+    expect(
+      contraste(EstilosApp.perigoTexto, EstilosApp.perigoFundo),
+      greaterThanOrEqualTo(4.5),
+    );
+    expect(
+      contraste(EstilosApp.avisoTexto, EstilosApp.avisoFundo),
+      greaterThanOrEqualTo(4.5),
+    );
+    // Ícones e barras: 3:1
+    expect(contraste(EstilosApp.aviso, Colors.white), greaterThanOrEqualTo(3));
   });
 
   testWidgets('mantém a fonte definida pelo app', (tester) async {
@@ -87,6 +127,6 @@ void main() {
       },
     );
     await tester.pumpAndSettle();
-    expect(temaDaJanela.colorScheme.primary, EstilosApp.destaque);
+    expect(temaDaJanela.colorScheme.primary, EstilosApp.primary);
   });
 }

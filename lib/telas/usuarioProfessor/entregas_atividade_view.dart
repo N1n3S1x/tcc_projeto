@@ -98,7 +98,7 @@ class _TelaEntregasAtividadeState extends State<TelaEntregasAtividade> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(_mensagemDeErro(erro)),
-            backgroundColor: Colors.redAccent,
+            backgroundColor: EstilosApp.perigo,
           ),
         );
       }
@@ -202,7 +202,10 @@ class _TelaEntregasAtividadeState extends State<TelaEntregasAtividade> {
                 ),
                 Text(
                   "Período: ${atividade.periodo}",
-                  style: const TextStyle(fontSize: 12, color: Colors.black54),
+                  style: const TextStyle(
+                    fontSize: 12,
+                    color: EstilosApp.textoSecundario,
+                  ),
                 ),
                 const SizedBox(height: 12),
                 Text(
@@ -212,7 +215,7 @@ class _TelaEntregasAtividadeState extends State<TelaEntregasAtividade> {
                 const SizedBox(height: 6),
                 LinearProgressIndicator(
                   value: linhas.isEmpty ? 0 : fizeram / linhas.length,
-                  color: Colors.green,
+                  color: EstilosApp.sucesso,
                   backgroundColor: EstilosApp.border,
                 ),
                 const SizedBox(height: 12),
@@ -238,7 +241,7 @@ class _TelaEntregasAtividadeState extends State<TelaEntregasAtividade> {
                 linhas.isEmpty
                     ? "Nenhum aluno ativo nesta turma."
                     : "Nenhum aluno nesta lista.",
-                style: const TextStyle(color: Colors.grey),
+                style: const TextStyle(color: EstilosApp.textoSecundario),
               ),
             ),
           );

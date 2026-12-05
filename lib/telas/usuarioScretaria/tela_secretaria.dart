@@ -13,6 +13,7 @@ import 'package:sistema_tcc_final/service/risco_evasao.dart';
 import 'package:sistema_tcc_final/utils/estilos_app.dart';
 import 'package:sistema_tcc_final/widgets/buttons/bortaoSair.dart';
 import 'package:sistema_tcc_final/widgets/navegador_telas.dart';
+import 'package:sistema_tcc_final/widgets/tabela.dart';
 
 String colecaoFuncionarios = 'funcionarios';
 
@@ -95,7 +96,7 @@ class _TelaSecretariaPrincipalState extends State<TelaSecretariaPrincipal> {
             body: Center(
               child: Text(
                 "Erro no Model Secretaria.fromMap:\n$e",
-                style: const TextStyle(color: Colors.red, fontSize: 16),
+                style: const TextStyle(color: EstilosApp.perigo, fontSize: 16),
                 textAlign: TextAlign.center,
               ),
             ),
@@ -185,7 +186,10 @@ class _TelaSecretariaPrincipalState extends State<TelaSecretariaPrincipal> {
                         ),
                         Text(
                           "Painel Secretaria",
-                          style: TextStyle(color: Colors.white70, fontSize: 14),
+                          style: TextStyle(
+                            color: EstilosApp.textLightSecundario,
+                            fontSize: 14,
+                          ),
                         ),
                       ],
                     ),
@@ -294,7 +298,7 @@ class _TelaSecretariaPrincipalState extends State<TelaSecretariaPrincipal> {
       children: [
         const Text(
           "Logado como",
-          style: TextStyle(color: Colors.white54, fontSize: 12),
+          style: TextStyle(color: EstilosApp.textLightSecundario, fontSize: 12),
         ),
         const SizedBox(height: 4),
         Text(
@@ -306,7 +310,10 @@ class _TelaSecretariaPrincipalState extends State<TelaSecretariaPrincipal> {
         ),
         Text(
           sec.email ?? 'Email não disponível',
-          style: const TextStyle(color: Colors.white70, fontSize: 13),
+          style: const TextStyle(
+            color: EstilosApp.textLightSecundario,
+            fontSize: 13,
+          ),
         ),
         const SizedBox(height: 16),
         SizedBox(width: 228, child: BotaoSair1()),
@@ -332,7 +339,7 @@ class _TelaSecretariaPrincipalState extends State<TelaSecretariaPrincipal> {
         IconButton(
           onPressed: () =>
               NavegadorTelas().navegarSemRetorno(context, const TelaLogin()),
-          icon: const Icon(Icons.exit_to_app, color: Colors.redAccent),
+          icon: const Icon(Icons.exit_to_app, color: EstilosApp.perigo),
           tooltip: "Sair do sistema",
         ),
       ],
@@ -355,7 +362,7 @@ class _TelaSecretariaPrincipalState extends State<TelaSecretariaPrincipal> {
             child: Center(
               child: Ink(
                 decoration: const ShapeDecoration(
-                  color: EstilosApp.cinzaClaro,
+                  color: EstilosApp.superficieSuave,
                   shape: CircleBorder(),
                 ),
                 child: IconButton(
@@ -485,7 +492,7 @@ class _TelaSecretariaState extends State<TelaSecretaria> {
         return Theme(
           data: Theme.of(context).copyWith(
             colorScheme: const ColorScheme.light(
-              primary: Color(0xFF5546FF), // Cor do cabeçalho e seleção
+              primary: EstilosApp.primary, // Cor do cabeçalho e seleção
               onPrimary: Colors.white, // Cor do texto no cabeçalho
               onSurface: EstilosApp.textDark, // Cor do texto dos dias
             ),
@@ -519,13 +526,13 @@ class _TelaSecretariaState extends State<TelaSecretaria> {
     if (!_formKey.currentState!.validate()) {
       _mostrarAviso(
         'Por favor, corrija os campos assinalados em vermelho.',
-        Colors.redAccent,
+        EstilosApp.perigo,
       );
       return;
     }
 
     if (_studentClass == null) {
-      _mostrarAviso('Por favor, selecione uma turma.', Colors.redAccent);
+      _mostrarAviso('Por favor, selecione uma turma.', EstilosApp.perigo);
       return;
     }
 
@@ -545,7 +552,7 @@ class _TelaSecretariaState extends State<TelaSecretaria> {
     setState(() => _isSaving = false);
 
     if (sucesso) {
-      _mostrarAviso('Aluno matriculado com sucesso!', Colors.green);
+      _mostrarAviso('Aluno matriculado com sucesso!', EstilosApp.sucesso);
       _studentNameController.clear();
       _studentCPFController.clear();
       _studentEmailController.clear();
@@ -559,7 +566,7 @@ class _TelaSecretariaState extends State<TelaSecretaria> {
     } else {
       _mostrarAviso(
         'Erro ao realizar matrícula. Tente novamente.',
-        Colors.redAccent,
+        EstilosApp.perigo,
       );
     }
   }
@@ -575,7 +582,7 @@ class _TelaSecretariaState extends State<TelaSecretaria> {
           style: TextStyle(
             fontSize: 14,
             fontWeight: FontWeight.w500,
-            color: Color(0xFF334155),
+            color: EstilosApp.rotuloCampo,
           ),
         ),
         const SizedBox(height: 8),
@@ -585,11 +592,11 @@ class _TelaSecretariaState extends State<TelaSecretaria> {
             hintText: "Prefere não informar",
             border: OutlineInputBorder(
               borderRadius: BorderRadius.circular(8),
-              borderSide: BorderSide(color: Colors.grey.shade300),
+              borderSide: BorderSide(color: EstilosApp.bordaCampo),
             ),
             enabledBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(8),
-              borderSide: BorderSide(color: Colors.grey.shade300),
+              borderSide: BorderSide(color: EstilosApp.bordaCampo),
             ),
             contentPadding: const EdgeInsets.symmetric(horizontal: 16),
           ),
@@ -757,7 +764,7 @@ class _TelaSecretariaState extends State<TelaSecretaria> {
                                 ), // Abre o calendário ao clicar
                                 suffixIcon: const Icon(
                                   Icons.calendar_today_outlined,
-                                  color: Color(0xFF5546FF),
+                                  color: EstilosApp.primary,
                                 ),
                                 validator: (value) {
                                   if (value == null || value.trim().isEmpty) {
@@ -778,7 +785,7 @@ class _TelaSecretariaState extends State<TelaSecretaria> {
                                   style: TextStyle(
                                     fontSize: 14,
                                     fontWeight: FontWeight.w500,
-                                    color: Color(0xFF334155),
+                                    color: EstilosApp.rotuloCampo,
                                   ),
                                 ),
                                 const SizedBox(height: 8),
@@ -789,19 +796,19 @@ class _TelaSecretariaState extends State<TelaSecretaria> {
                                     border: OutlineInputBorder(
                                       borderRadius: BorderRadius.circular(8),
                                       borderSide: BorderSide(
-                                        color: Colors.grey.shade300,
+                                        color: EstilosApp.bordaCampo,
                                       ),
                                     ),
                                     enabledBorder: OutlineInputBorder(
                                       borderRadius: BorderRadius.circular(8),
                                       borderSide: BorderSide(
-                                        color: Colors.grey.shade300,
+                                        color: EstilosApp.bordaCampo,
                                       ),
                                     ),
                                     focusedBorder: OutlineInputBorder(
                                       borderRadius: BorderRadius.circular(8),
                                       borderSide: const BorderSide(
-                                        color: Color(0xFF5546FF),
+                                        color: EstilosApp.primary,
                                       ),
                                     ),
                                     contentPadding: const EdgeInsets.symmetric(
@@ -903,7 +910,7 @@ class _TelaSecretariaState extends State<TelaSecretaria> {
                       ),
                     ),
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFF5546FF),
+                      backgroundColor: EstilosApp.primary,
                       padding: const EdgeInsets.symmetric(
                         horizontal: 24,
                         vertical: 18,
@@ -920,175 +927,129 @@ class _TelaSecretariaState extends State<TelaSecretaria> {
           const SizedBox(height: 32),
 
           // TABELA DE MATRÍCULAS
-          Container(
-            width: double.infinity,
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: EstilosApp.border),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Padding(
-                  padding: EdgeInsets.all(24.0),
-                  child: Text(
-                    "Matrículas Recentes",
-                    style: TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.bold,
-                      color: EstilosApp.textDark,
-                    ),
-                  ),
-                ),
-                StreamBuilder<QuerySnapshot>(
-                  stream: FirebaseFirestore.instance
-                      .collection('matriculas')
-                      .orderBy('data', descending: true)
-                      .limit(_limiteMatriculas)
-                      .snapshots(),
-                  builder: (context, snapshot) {
-                    if (snapshot.connectionState == ConnectionState.waiting) {
-                      return const Center(
-                        child: Padding(
-                          padding: EdgeInsets.all(24),
-                          child: CircularProgressIndicator(),
-                        ),
-                      );
-                    }
-
-                    if (!snapshot.hasData || snapshot.data!.docs.isEmpty) {
-                      return const Padding(
-                        padding: EdgeInsets.all(24.0),
-                        child: Text(
-                          "Nenhuma matrícula registada ainda.",
-                          style: TextStyle(color: EstilosApp.textDark),
-                        ),
-                      );
-                    }
-
-                    var docs = snapshot.data!.docs;
-                    final temMais = docs.length >= _limiteMatriculas;
-
-                    final tabela = DataTable(
-                      headingRowColor: WidgetStateProperty.all(
-                        const Color(0xFFF8FAFC),
+          StreamBuilder<QuerySnapshot>(
+            stream: FirebaseFirestore.instance
+                .collection('matriculas')
+                .orderBy('data', descending: true)
+                .limit(_limiteMatriculas)
+                .snapshots(),
+            builder: (context, snapshot) {
+              const barra = BarraDaTabela(titulo: "Matrículas recentes");
+              if (snapshot.connectionState == ConnectionState.waiting) {
+                return const CartaoDaTabela(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      barra,
+                      Divider(height: 1, color: EstilosApp.border),
+                      Padding(
+                        padding: EdgeInsets.all(32),
+                        child: Center(child: CircularProgressIndicator()),
                       ),
-                      dividerThickness: 1,
-                      columns: const [
-                        DataColumn(
-                          label: Text(
-                            "Aluno",
-                            style: TextStyle(fontWeight: FontWeight.bold),
-                          ),
+                    ],
+                  ),
+                );
+              }
+              final docs = snapshot.data?.docs ?? const [];
+              final temMais = docs.length >= _limiteMatriculas;
+              final matriculas = [
+                for (final doc in docs)
+                  _Matricula.de(doc.data() as Map<String, dynamic>),
+              ];
+              final carregarMais = temMais
+                  ? RodapeDaTabela(
+                      texto: "Mostrando as ${docs.length} mais recentes",
+                      acao: OutlinedButton.icon(
+                        onPressed: () => setState(
+                          () => _limiteMatriculas += _passoMatriculas,
                         ),
-                        DataColumn(
-                          label: Text(
-                            "Turma",
-                            style: TextStyle(fontWeight: FontWeight.bold),
-                          ),
-                        ),
-                        DataColumn(
-                          label: Text(
-                            "Responsável",
-                            style: TextStyle(fontWeight: FontWeight.bold),
-                          ),
-                        ),
-                        DataColumn(
-                          label: Text(
-                            "Status",
-                            style: TextStyle(fontWeight: FontWeight.bold),
-                          ),
-                        ),
-                      ],
-                      rows: docs.map((doc) {
-                        var data = doc.data() as Map<String, dynamic>;
-
-                        String nomeDoAluno =
-                            data['nomeAluno'] ??
-                            data['aluno'] ??
-                            data['nome'] ??
-                            'Não informado';
-                        String turma = data['turma'] ?? 'Sem Turma';
-                        String nomeDoResponsavel =
-                            data['nomeResponsavel'] ??
-                            data['responsavel'] ??
-                            'Não informado';
-                        String status = data['status'] ?? 'Confirmada';
-
-                        return DataRow(
-                          cells: [
-                            DataCell(
-                              Text(
-                                nomeDoAluno,
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.w500,
-                                ),
-                              ),
+                        icon: const Icon(Icons.expand_more),
+                        label: const Text("Carregar mais matrículas"),
+                      ),
+                    )
+                  : null;
+              return LayoutBuilder(
+                builder: (context, limites) {
+                  // Celular: um cartão por matrícula
+                  if (limites.maxWidth < 600) {
+                    return CartaoDaTabela(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          barra,
+                          const Divider(height: 1, color: EstilosApp.border),
+                          if (matriculas.isEmpty)
+                            const AvisoDaTabela(
+                              "Nenhuma matrícula registrada ainda.",
                             ),
-                            DataCell(Text(turma)),
-                            DataCell(Text(nomeDoResponsavel)),
-                            DataCell(
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 10,
-                                  vertical: 4,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: Colors.green.withAlpha(25),
-                                  borderRadius: BorderRadius.circular(20),
-                                ),
-                                child: Text(
-                                  status,
-                                  style: const TextStyle(
-                                    color: Colors.green,
-                                    fontWeight: FontWeight.bold,
-                                    fontSize: 12,
+                          for (final (i, m) in matriculas.indexed) ...[
+                            if (i > 0)
+                              const Divider(
+                                height: 1,
+                                color: EstilosApp.border,
+                              ),
+                            Padding(
+                              padding: const EdgeInsets.all(14),
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    child: CelulaPessoa(
+                                      nome: m.aluno,
+                                      detalhe:
+                                          "${m.turma} · Responsável: ${m.responsavel}",
+                                    ),
                                   ),
-                                ),
+                                  const SizedBox(width: 8),
+                                  m.etiqueta(),
+                                ],
                               ),
                             ),
                           ],
-                        );
-                      }).toList(),
+                          if (carregarMais != null) ...[
+                            const Divider(height: 1, color: EstilosApp.border),
+                            carregarMais,
+                          ],
+                        ],
+                      ),
                     );
-
-                    return Column(
-                      children: [
-                        // Ocupa toda a largura; em telas estreitas (Android)
-                        // rola para o lado. Dentro da rolagem lateral a largura
-                        // é infinita, então o mínimo vem do LayoutBuilder (um
-                        // width: double.infinity aqui deixava a caixa sem tamanho
-                        // e causava "Cannot hit test a render box with no size").
-                        LayoutBuilder(
-                          builder: (context, restricoes) =>
-                              SingleChildScrollView(
-                                scrollDirection: Axis.horizontal,
-                                child: ConstrainedBox(
-                                  constraints: BoxConstraints(
-                                    minWidth: restricoes.maxWidth,
-                                  ),
-                                  child: tabela,
-                                ),
-                              ),
-                        ),
-                        if (temMais)
-                          Padding(
-                            padding: const EdgeInsets.all(12),
-                            child: TextButton.icon(
-                              onPressed: () => setState(
-                                () => _limiteMatriculas += _passoMatriculas,
-                              ),
-                              icon: const Icon(Icons.expand_more),
-                              label: const Text("Carregar mais matrículas"),
+                  }
+                  return TabelaDoSistema(
+                    larguraMinima: 640,
+                    barra: barra,
+                    colunas: const [
+                      ColunaTabela("Aluno", flex: 3),
+                      ColunaTabela("Turma", flex: 2),
+                      ColunaTabela("Responsável", flex: 3),
+                      ColunaTabela("Status", largura: 150),
+                    ],
+                    vazio: const AvisoDaTabela(
+                      "Nenhuma matrícula registrada ainda.",
+                    ),
+                    linhas: [
+                      for (final m in matriculas)
+                        LinhaDaTabela([
+                          CelulaPessoa(nome: m.aluno),
+                          Text(
+                            m.turma,
+                            style: const TextStyle(
+                              color: EstilosApp.rotuloCampo,
                             ),
                           ),
-                      ],
-                    );
-                  },
-                ),
-              ],
-            ),
+                          Text(
+                            m.responsavel,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: EstilosApp.rotuloCampo,
+                            ),
+                          ),
+                          m.etiqueta(),
+                        ]),
+                    ],
+                    rodape: carregarMais,
+                  );
+                },
+              );
+            },
           ),
         ],
       ),
@@ -1114,7 +1075,7 @@ class _TelaSecretariaState extends State<TelaSecretaria> {
           style: const TextStyle(
             fontSize: 14,
             fontWeight: FontWeight.w500,
-            color: Color(0xFF334155),
+            color: EstilosApp.rotuloCampo,
           ),
         ),
         const SizedBox(height: 8),
@@ -1128,26 +1089,26 @@ class _TelaSecretariaState extends State<TelaSecretaria> {
           decoration: InputDecoration(
             hintText: hint,
             suffixIcon: suffixIcon, // APLICAÇÃO AQUI
-            hintStyle: TextStyle(color: Colors.grey.shade400),
+            hintStyle: TextStyle(color: EstilosApp.textoDica),
             errorStyle: const TextStyle(
-              color: Colors.redAccent,
+              color: EstilosApp.perigo,
               fontWeight: FontWeight.bold,
             ),
             border: OutlineInputBorder(
               borderRadius: BorderRadius.circular(8),
-              borderSide: BorderSide(color: Colors.grey.shade300),
+              borderSide: BorderSide(color: EstilosApp.bordaCampo),
             ),
             enabledBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(8),
-              borderSide: BorderSide(color: Colors.grey.shade300),
+              borderSide: BorderSide(color: EstilosApp.bordaCampo),
             ),
             focusedBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(8),
-              borderSide: const BorderSide(color: Color(0xFF5546FF)),
+              borderSide: const BorderSide(color: EstilosApp.primary),
             ),
             errorBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(8),
-              borderSide: const BorderSide(color: Colors.redAccent),
+              borderSide: const BorderSide(color: EstilosApp.perigo),
             ),
             contentPadding: const EdgeInsets.symmetric(
               horizontal: 16,
@@ -1158,4 +1119,26 @@ class _TelaSecretariaState extends State<TelaSecretaria> {
       ],
     );
   }
+}
+
+/// Uma linha de "Matrículas recentes" (os nomes dos campos mudaram com o tempo).
+class _Matricula {
+  final String aluno;
+  final String turma;
+  final String responsavel;
+  final String status;
+
+  const _Matricula(this.aluno, this.turma, this.responsavel, this.status);
+
+  factory _Matricula.de(Map<String, dynamic> dados) => _Matricula(
+    dados['nomeAluno'] ?? dados['aluno'] ?? dados['nome'] ?? 'Não informado',
+    dados['turma'] ?? 'Sem turma',
+    dados['nomeResponsavel'] ?? dados['responsavel'] ?? 'Não informado',
+    dados['status'] ?? 'Confirmada',
+  );
+
+  /// Confirmada em verde; qualquer outra situação em cinza.
+  Widget etiqueta() => status.toLowerCase().startsWith('confirm')
+      ? EtiquetaStatus.sucesso(status)
+      : EtiquetaStatus.neutra(status);
 }

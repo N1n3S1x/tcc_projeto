@@ -6,6 +6,7 @@ import 'package:sistema_tcc_final/service/consultas_alunos.dart';
 import 'package:sistema_tcc_final/telas/usuarioScretaria/acessos_view.dart';
 
 import 'painel_risco_test.dart';
+import 'package:sistema_tcc_final/utils/estilos_app.dart';
 
 class ContasFalsas implements ServicoContas {
   final List<String> pedidos = [];
@@ -130,7 +131,12 @@ Future<void> _montar(WidgetTester tester, Widget tela, Size tamanho) async {
   tester.view.physicalSize = tamanho;
   tester.view.devicePixelRatio = 1.0;
   addTearDown(tester.view.reset);
-  await tester.pumpWidget(MaterialApp(home: Scaffold(body: tela)));
+  await tester.pumpWidget(
+    MaterialApp(
+      theme: EstilosApp.temaDoApp(),
+      home: Scaffold(body: tela),
+    ),
+  );
   await tester.pumpAndSettle();
 }
 

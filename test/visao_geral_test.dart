@@ -5,6 +5,7 @@ import 'package:sistema_tcc_final/service/consultas_alunos.dart';
 import 'package:sistema_tcc_final/service/escola.dart';
 import 'package:sistema_tcc_final/service/risco_evasao.dart';
 import 'package:sistema_tcc_final/telas/usuarioDiretoria/tela_diretoria.dart';
+import 'package:sistema_tcc_final/utils/estilos_app.dart';
 
 /// Indicadores de uma escola de 3.000 alunos, sem Firebase.
 class BancoFalso extends BancoDados {
@@ -53,6 +54,7 @@ void main() {
 
       await tester.pumpWidget(
         MaterialApp(
+          theme: EstilosApp.temaDoApp(),
           home: Scaffold(
             body: TelaDiretoria(
               activeSection: 'visao-geral',
@@ -71,6 +73,7 @@ void main() {
       // Reconstruir a tela não refaz as consultas ao banco
       await tester.pumpWidget(
         MaterialApp(
+          theme: EstilosApp.temaDoApp(),
           home: Scaffold(
             body: TelaDiretoria(
               activeSection: 'visao-geral',

@@ -2,12 +2,14 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:sistema_tcc_final/service/Model/aluno/aluno.dart';
 import 'package:sistema_tcc_final/service/escola.dart';
+import 'package:sistema_tcc_final/telas/usuarioAluno/perfil_aluno_view.dart';
 import 'package:sistema_tcc_final/service/risco_evasao.dart';
 import 'package:sistema_tcc_final/widgets/buttons/bortaoSair.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 // import 'package:firebase_auth/firebase_auth.dart'; // Quando for usar login real
 
 import '../../utils/estilos_app.dart';
+import '../../widgets/tabela.dart';
 
 class TelaAlunoNotas extends StatefulWidget {
   const TelaAlunoNotas({super.key});
@@ -25,6 +27,15 @@ class _TelaAlunoNotasState extends State<TelaAlunoNotas> {
     return FirebaseAuth.instance.currentUser?.uid ?? '';
   }
 
+  int _aba = abaBoletim;
+
+  /// Troca de seção pelo menu (no celular, fecha a gaveta).
+  void _irPara(int aba) {
+    setState(() => _aba = aba);
+    final tela = _scaffoldKey.currentState;
+    if (tela?.isDrawerOpen ?? false) tela!.closeDrawer();
+  }
+
   @override
   Widget build(BuildContext context) {
     final larguraTela = MediaQuery.of(context).size.width;
@@ -36,12 +47,16 @@ class _TelaAlunoNotasState extends State<TelaAlunoNotas> {
 
     return Scaffold(
       key: _scaffoldKey,
-      drawer: isMobile ? const Drawer(child: SidebarWidget()) : null,
+      drawer: isMobile
+          ? Drawer(
+              child: SidebarWidget(selecionada: _aba, aoSelecionar: _irPara),
+            )
+          : null,
       backgroundColor: EstilosApp.background,
 
-      // IMPLEMENTAÇÃO DO BANCO DE DADOS AQUI
-      // Documento do aluno: diz quais disciplinas ele cursa hoje. A disciplina
-      // que ele deixou continua no boletim, marcada como "Encerrada".
+      // Documento do aluno: diz quais disciplinas ele cursa hoje (a disciplina
+      // que ele deixou continua no boletim, como "Encerrada") e traz os dados
+      // que aparecem em "Meu perfil".
       body: StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
         stream: FirebaseFirestore.instance
             .collection('alunos')
@@ -49,6 +64,19 @@ class _TelaAlunoNotasState extends State<TelaAlunoNotas> {
             .snapshots(),
         builder: (context, snapAluno) {
           final dadosAluno = snapAluno.data?.data();
+          if (_aba == abaPerfilAluno) {
+            return _pagina(
+              isMobile,
+              titulo: 'Meu perfil',
+              subtitulo: 'Seu e-mail de acesso e a sua senha',
+              conteudo: PerfilAlunoView(
+                nome: '${dadosAluno?['nome'] ?? '—'}',
+                matricula: '${dadosAluno?['matricula'] ?? '—'}',
+                turma: '${dadosAluno?['turma'] ?? '—'}',
+                emailAtual: FirebaseAuth.instance.currentUser?.email ?? '—',
+              ),
+            );
+          }
           final cursaHoje = dadosAluno == null
               ? null
               : disciplinasDoAluno(dadosAluno['disciplinas']).toSet();
@@ -60,21 +88,28 @@ class _TelaAlunoNotasState extends State<TelaAlunoNotas> {
                 .collection('disciplinas')
                 .snapshots(),
             builder: (context, snapshot) {
+              // Toda situação mostra o cabeçalho: no celular é nele que fica o
+              // botão do menu (e o caminho para "Meu perfil")
+              Widget boletim(Widget conteudo) => _pagina(
+                isMobile,
+                titulo: 'Boletim Escolar',
+                subtitulo: 'Confira suas notas e desempenho',
+                conteudo: conteudo,
+              );
+
               // 1. Tratamento de Carregamento e Erros
               if (snapshot.connectionState == ConnectionState.waiting) {
-                return const Center(
-                  child: CircularProgressIndicator(
-                    color: EstilosApp.primaryPurple,
+                return boletim(
+                  const Center(
+                    child: CircularProgressIndicator(color: EstilosApp.primary),
                   ),
                 );
               }
               if (snapshot.hasError) {
-                return const Center(child: Text("Erro ao carregar notas."));
+                return boletim(const Text("Erro ao carregar notas."));
               }
               if (!snapshot.hasData || snapshot.data!.docs.isEmpty) {
-                return const Center(
-                  child: Text("Nenhuma disciplina cadastrada."),
-                );
+                return boletim(const Text("Nenhuma disciplina cadastrada."));
               }
 
               // 2. Transformando os dados do Firebase na nossa lista de objetos
@@ -98,64 +133,43 @@ class _TelaAlunoNotasState extends State<TelaAlunoNotas> {
               final mediaGeral = mediaDasNotasLancadas(
                 subjects.map((s) => s.media).whereType<double>(),
               );
-              final abaixoDaMedia = subjects
-                  .where(
-                    (s) =>
-                        s.status == SituacaoDisciplina.recuperacao ||
-                        s.status == SituacaoDisciplina.reprovado ||
-                        (s.status == SituacaoDisciplina.cursando &&
-                            s.media! < mediaAprovacao),
-                  )
-                  .length;
+              final abaixoDaMedia = disciplinasAbaixoDaMedia(subjects);
 
               // 4. Retornando a Interface (agora com dados reais)
-              return Row(
-                children: [
-                  if (!isMobile) const SidebarWidget(),
-                  Expanded(
-                    child: SingleChildScrollView(
-                      padding: const EdgeInsets.all(24.0),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          // Cabeçalho (Pode manter o seu Wrap aqui)
-                          _construirCabecalho(isMobile),
-                          const SizedBox(height: 32),
-
-                          // Cartões de Resumo Dinâmicos
-                          if (isMobile)
-                            Column(
-                              children: _construirCardsDeResumo(
-                                context,
-                                isMobile: true,
-                                mediaGeral: mediaGeral,
-                                totalDisciplinas: subjects.length,
-                                abaixoDaMedia: abaixoDaMedia,
-                              ),
-                            )
-                          else
-                            Row(
-                              children: _construirCardsDeResumo(
-                                context,
-                                isMobile: false,
-                                mediaGeral: mediaGeral,
-                                totalDisciplinas: subjects.length,
-                                abaixoDaMedia: abaixoDaMedia,
-                              ),
-                            ),
-
-                          const SizedBox(height: 32),
-
-                          // Tabela de Notas conectada
-                          GradeTableWidget(subjects: subjects),
-
-                          const SizedBox(height: 32),
-                          const ImportantInfoWidget(),
-                        ],
+              return boletim(
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    // Cartões de Resumo Dinâmicos
+                    if (isMobile)
+                      Column(
+                        children: _construirCardsDeResumo(
+                          context,
+                          isMobile: true,
+                          mediaGeral: mediaGeral,
+                          totalDisciplinas: subjects.length,
+                          abaixoDaMedia: abaixoDaMedia,
+                        ),
+                      )
+                    else
+                      Row(
+                        children: _construirCardsDeResumo(
+                          context,
+                          isMobile: false,
+                          mediaGeral: mediaGeral,
+                          totalDisciplinas: subjects.length,
+                          abaixoDaMedia: abaixoDaMedia,
+                        ),
                       ),
-                    ),
-                  ),
-                ],
+                    const SizedBox(height: 32),
+
+                    // Tabela de Notas conectada
+                    GradeTableWidget(subjects: subjects),
+
+                    const SizedBox(height: 32),
+                    const ImportantInfoWidget(),
+                  ],
+                ),
               );
             },
           );
@@ -164,8 +178,43 @@ class _TelaAlunoNotasState extends State<TelaAlunoNotas> {
     );
   }
 
+  /// Menu lateral (no computador), cabeçalho e conteúdo da seção escolhida.
+  Widget _pagina(
+    bool isMobile, {
+    required String titulo,
+    required String subtitulo,
+    required Widget conteudo,
+  }) {
+    return Row(
+      children: [
+        if (!isMobile) SidebarWidget(selecionada: _aba, aoSelecionar: _irPara),
+        Expanded(
+          child: SingleChildScrollView(
+            padding: EdgeInsets.all(isMobile ? 16 : 24),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _construirCabecalho(
+                  isMobile,
+                  titulo: titulo,
+                  subtitulo: subtitulo,
+                ),
+                const SizedBox(height: 32),
+                conteudo,
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
   // Criei esse método apenas para limpar o build e isolar o seu código do Cabeçalho
-  Widget _construirCabecalho(bool isMobile) {
+  Widget _construirCabecalho(
+    bool isMobile, {
+    required String titulo,
+    required String subtitulo,
+  }) {
     return Wrap(
       alignment: WrapAlignment.spaceBetween,
       crossAxisAlignment: WrapCrossAlignment.center,
@@ -183,20 +232,23 @@ class _TelaAlunoNotasState extends State<TelaAlunoNotas> {
               ),
               const SizedBox(width: 8),
             ],
-            const Column(
+            Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Boletim Escolar',
-                  style: TextStyle(
+                  titulo,
+                  style: const TextStyle(
                     fontSize: 28,
                     fontWeight: FontWeight.bold,
                     color: EstilosApp.textDark,
                   ),
                 ),
                 Text(
-                  'Confira suas notas e desempenho',
-                  style: TextStyle(fontSize: 16, color: Colors.grey),
+                  subtitulo,
+                  style: const TextStyle(
+                    fontSize: 16,
+                    color: EstilosApp.textoSecundario,
+                  ),
                 ),
               ],
             ),
@@ -217,10 +269,10 @@ class _TelaAlunoNotasState extends State<TelaAlunoNotas> {
   }) {
     // Define a cor e ícone da situação geral
     Color corSituacao = abaixoDaMedia > 0
-        ? EstilosApp.primaryYellow
+        ? EstilosApp.avisoTexto
         : mediaGeral == null
-        ? Colors.grey
-        : EstilosApp.primaryGreen;
+        ? EstilosApp.textoSecundario
+        : EstilosApp.sucesso;
     String txtSituacao = abaixoDaMedia > 0
         ? 'Atenção'
         : mediaGeral == null
@@ -235,19 +287,19 @@ class _TelaAlunoNotasState extends State<TelaAlunoNotas> {
 
     Widget card1 = OverviewCard(
       title: 'Média Geral',
-      value: mediaGeral?.toStringAsFixed(1) ?? '—', // Mostra "8.2"
+      value: formatarNota(mediaGeral), // "8,2"
       icon: Icons.book,
-      iconColor: EstilosApp.primaryPurple,
+      iconColor: EstilosApp.primary,
       indicator: mediaGeral == null
           ? 'Sem notas lançadas'
           : bomDesempenho
           ? 'Bom desempenho'
           : 'Precisa melhorar',
       indicatorColor: mediaGeral == null
-          ? Colors.grey
+          ? EstilosApp.textoSecundario
           : bomDesempenho
-          ? EstilosApp.primaryGreen
-          : EstilosApp.primaryRed,
+          ? EstilosApp.sucesso
+          : EstilosApp.perigo,
       indicatorIcon: mediaGeral == null
           ? null
           : bomDesempenho
@@ -260,9 +312,9 @@ class _TelaAlunoNotasState extends State<TelaAlunoNotas> {
       title: 'Disciplinas',
       value: totalDisciplinas.toString(),
       icon: Icons.subject,
-      iconColor: Colors.blue,
+      iconColor: EstilosApp.info,
       indicator: 'Total cursado',
-      indicatorColor: Colors.grey,
+      indicatorColor: EstilosApp.textoSecundario,
       onTap: () {},
     );
 
@@ -310,8 +362,51 @@ class _TelaAlunoNotasState extends State<TelaAlunoNotas> {
   }
 }
 
+/// Seções da tela do aluno (menu lateral).
+const int abaBoletim = 0;
+const int abaPerfilAluno = 1;
+
 class SidebarWidget extends StatelessWidget {
-  const SidebarWidget({super.key});
+  final int selecionada;
+  final ValueChanged<int>? aoSelecionar;
+
+  const SidebarWidget({
+    super.key,
+    this.selecionada = abaBoletim,
+    this.aoSelecionar,
+  });
+
+  Widget _item(IconData icone, String texto, int aba) {
+    final ativo = aba == selecionada;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Material(
+        color: ativo ? EstilosApp.primary : Colors.transparent,
+        borderRadius: BorderRadius.circular(8),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(8),
+          onTap: () => aoSelecionar?.call(aba),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            child: Row(
+              children: [
+                Icon(icone, color: EstilosApp.textLight, size: 20),
+                const SizedBox(width: 12),
+                Text(
+                  texto,
+                  style: TextStyle(
+                    fontSize: 16,
+                    color: EstilosApp.textLight,
+                    fontWeight: ativo ? FontWeight.bold : FontWeight.normal,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -325,7 +420,7 @@ class SidebarWidget extends StatelessWidget {
           // Logo e informações superiores
           Container(
             decoration: BoxDecoration(
-              color: const Color(0xFF2D2D6A),
+              color: EstilosApp.sidebarCartao,
               borderRadius: BorderRadius.circular(12),
             ),
             padding: const EdgeInsets.all(16),
@@ -333,7 +428,7 @@ class SidebarWidget extends StatelessWidget {
               children: [
                 Container(
                   decoration: const BoxDecoration(
-                    color: EstilosApp.primaryPurple,
+                    color: EstilosApp.primary,
                     shape: BoxShape.circle,
                   ),
                   padding: const EdgeInsets.all(8),
@@ -357,7 +452,10 @@ class SidebarWidget extends StatelessWidget {
                     ),
                     Text(
                       'Aluno',
-                      style: TextStyle(fontSize: 14, color: Colors.white70),
+                      style: TextStyle(
+                        fontSize: 14,
+                        color: EstilosApp.textLightSecundario,
+                      ),
                     ),
                   ],
                 ),
@@ -366,35 +464,8 @@ class SidebarWidget extends StatelessWidget {
           ),
           const SizedBox(height: 32),
 
-          Material(
-            color: EstilosApp.primaryPurple.withAlpha(25),
-            borderRadius: BorderRadius.circular(8),
-            child: InkWell(
-              borderRadius: BorderRadius.circular(8),
-              onTap: () {
-                ScaffoldMessenger.of(
-                  context,
-                ).showSnackBar(const SnackBar(content: Text('Navegando...')));
-              },
-              child: const Padding(
-                padding: EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                child: Row(
-                  children: [
-                    Icon(Icons.book, color: EstilosApp.textLight, size: 20),
-                    SizedBox(width: 12),
-                    Text(
-                      'Boletim Escolar',
-                      style: TextStyle(
-                        fontSize: 16,
-                        color: EstilosApp.textLight,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
+          _item(Icons.book, 'Boletim Escolar', abaBoletim),
+          _item(Icons.person_outline, 'Meu perfil', abaPerfilAluno),
 
           const Spacer(),
 
@@ -424,7 +495,7 @@ class SidebarWidget extends StatelessWidget {
 
               return Container(
                 decoration: BoxDecoration(
-                  color: Colors.white12,
+                  color: EstilosApp.sidebarCartao,
                   borderRadius: BorderRadius.circular(12),
                 ),
                 padding: const EdgeInsets.all(16),
@@ -433,7 +504,10 @@ class SidebarWidget extends StatelessWidget {
                   children: [
                     const Text(
                       'Logado como',
-                      style: TextStyle(fontSize: 14, color: Colors.white70),
+                      style: TextStyle(
+                        fontSize: 14,
+                        color: EstilosApp.textLightSecundario,
+                      ),
                     ),
                     const SizedBox(height: 4),
                     Text(
@@ -448,7 +522,7 @@ class SidebarWidget extends StatelessWidget {
                       email, // <-- E-mail real vindo do Auth
                       style: const TextStyle(
                         fontSize: 14,
-                        color: Colors.white70,
+                        color: EstilosApp.textLightSecundario,
                       ),
                     ),
                   ],
@@ -519,7 +593,10 @@ class OverviewCard extends StatelessWidget {
               children: [
                 Text(
                   title,
-                  style: const TextStyle(fontSize: 16, color: Colors.grey),
+                  style: const TextStyle(
+                    fontSize: 16,
+                    color: EstilosApp.textoSecundario,
+                  ),
                 ),
                 const SizedBox(height: 12),
                 Row(
@@ -586,10 +663,20 @@ class CartaoFrequencia extends StatelessWidget {
       stream: dados,
       builder: (context, snapshot) {
         if (snapshot.hasError) {
-          return _cartao('—', 'Não foi possível carregar', Colors.grey, null);
+          return _cartao(
+            '—',
+            'Não foi possível carregar',
+            EstilosApp.textoSecundario,
+            null,
+          );
         }
         if (!snapshot.hasData) {
-          return _cartao('—', 'Carregando...', Colors.grey, null);
+          return _cartao(
+            '—',
+            'Carregando...',
+            EstilosApp.textoSecundario,
+            null,
+          );
         }
         final aluno = Aluno.fromMap(snapshot.data!, '');
         final resumo = ResumoFrequencia(
@@ -598,19 +685,24 @@ class CartaoFrequencia extends StatelessWidget {
           aulas: aluno.aulasRegistradas,
         );
         if (resumo.semRegistro) {
-          return _cartao(resumo.valor, resumo.detalhe, Colors.grey, null);
+          return _cartao(
+            resumo.valor,
+            resumo.detalhe,
+            EstilosApp.textoSecundario,
+            null,
+          );
         }
         return resumo.abaixoDoMinimo
             ? _cartao(
                 resumo.valor,
                 resumo.detalhe,
-                EstilosApp.primaryRed,
+                EstilosApp.perigo,
                 Icons.warning_amber_rounded,
               )
             : _cartao(
                 resumo.valor,
                 resumo.detalhe,
-                EstilosApp.primaryGreen,
+                EstilosApp.sucesso,
                 Icons.check_circle_outline,
               );
       },
@@ -622,7 +714,7 @@ class CartaoFrequencia extends StatelessWidget {
       title: 'Frequência',
       value: valor,
       icon: Icons.event_available,
-      iconColor: Colors.teal,
+      iconColor: EstilosApp.primary,
       indicator: detalhe,
       indicatorColor: cor,
       indicatorIcon: icone,
@@ -631,108 +723,264 @@ class CartaoFrequencia extends StatelessWidget {
   }
 }
 
+/// Abaixo desta largura o boletim vira uma lista de cartões, um por disciplina:
+/// a tabela de 7 colunas não cabe no celular e escondia a média e a situação.
+const double larguraMinimaTabelaBoletim = 600;
+
+/// Disciplinas com média abaixo de 7,0 (as em curso contam pela parcial).
+int disciplinasAbaixoDaMedia(List<SubjectGrade> disciplinas) => disciplinas
+    .where(
+      (s) =>
+          s.status == SituacaoDisciplina.recuperacao ||
+          s.status == SituacaoDisciplina.reprovado ||
+          (s.status == SituacaoDisciplina.cursando &&
+              s.media! < mediaAprovacao),
+    )
+    .length;
+
 class GradeTableWidget extends StatelessWidget {
   final List<SubjectGrade> subjects;
 
   const GradeTableWidget({super.key, required this.subjects});
 
+  static const _colunas = [
+    ColunaTabela('Disciplina', flex: 3),
+    ColunaTabela('1º bim.', largura: 88, numerica: true),
+    ColunaTabela('2º bim.', largura: 88, numerica: true),
+    ColunaTabela('3º bim.', largura: 88, numerica: true),
+    ColunaTabela('4º bim.', largura: 88, numerica: true),
+    ColunaTabela('Média', largura: 96, numerica: true),
+    ColunaTabela('Situação', largura: 150),
+  ];
+
+  /// Aprovado · Recuperação · Reprovado, com as faixas de nota.
+  static Widget legenda() => Wrap(
+    spacing: 16,
+    runSpacing: 6,
+    children: [
+      PontoStatus(
+        'Aprovado: ${formatarNota(mediaAprovacao)} ou mais',
+        cor: EstilosApp.riscoBaixo,
+      ),
+      PontoStatus(
+        'Recuperação: ${formatarNota(mediaRecuperacao)} a '
+        '${formatarNota(mediaAprovacao - 0.1)}',
+        cor: EstilosApp.aviso,
+      ),
+      PontoStatus(
+        'Reprovado: abaixo de ${formatarNota(mediaRecuperacao)}',
+        cor: EstilosApp.perigo,
+      ),
+    ],
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) =>
+          constraints.maxWidth < larguraMinimaTabelaBoletim
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Notas por disciplina',
+                  style: TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w600,
+                    color: EstilosApp.tituloCartao,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                legenda(),
+                const SizedBox(height: 16),
+                for (final subject in subjects)
+                  _CartaoDisciplina(subject: subject),
+              ],
+            )
+          : _tabela(),
+    );
+  }
+
+  Widget _tabela() {
+    final media = mediaDasNotasLancadas(
+      subjects.map((s) => s.media).whereType<double>(),
+    );
+    final abaixo = disciplinasAbaixoDaMedia(subjects);
+    return TabelaDoSistema(
+      colunas: _colunas,
+      larguraMinima: 760,
+      barra: BarraDaTabela(titulo: 'Notas por disciplina', acoes: [legenda()]),
+      linhas: [
+        for (final subject in subjects)
+          LinhaDaTabela([
+            _NomeDisciplina(subject: subject),
+            for (var i = 0; i < bimestresDoAno; i++)
+              TextoNota(subject.notaOuNada(i)),
+            TextoNota(subject.media, tamanho: 15, peso: FontWeight.w700),
+            _EtiquetaSituacao(subject: subject),
+          ]),
+      ],
+      rodape: RodapeDaTabela(
+        texto:
+            '$abaixo de ${subjects.length} disciplina(s) abaixo de '
+            '${formatarNota(mediaAprovacao)}',
+        acao: Row(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.baseline,
+          textBaseline: TextBaseline.alphabetic,
+          children: [
+            const Text(
+              'Média geral  ',
+              style: TextStyle(
+                fontWeight: FontWeight.w600,
+                color: EstilosApp.tituloCartao,
+              ),
+            ),
+            TextoNota(media, tamanho: 17, peso: FontWeight.w700),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _NomeDisciplina extends StatelessWidget {
+  final SubjectGrade subject;
+
+  const _NomeDisciplina({required this.subject});
+
   @override
   Widget build(BuildContext context) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
       children: [
-        const Text(
-          'Notas por Disciplina',
+        Text(
+          subject.name,
           style: TextStyle(
-            fontSize: 20,
-            fontWeight: FontWeight.bold,
-            color: EstilosApp.textDark,
+            fontWeight: FontWeight.w500,
+            color: subject.encerrada
+                ? EstilosApp.textoSecundario
+                : EstilosApp.tituloCartao,
           ),
         ),
-        const SizedBox(height: 16),
-        Container(
-          width: double.infinity,
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(12),
-            boxShadow: const [
-              BoxShadow(
-                color: EstilosApp.cardShadow,
-                blurRadius: 10,
-                offset: Offset(0, 5),
-              ),
+        if (subject.encerrada)
+          const Text(
+            'Saiu da disciplina; as notas continuam valendo',
+            style: TextStyle(fontSize: 12, color: EstilosApp.textoSecundario),
+          ),
+      ],
+    );
+  }
+}
+
+class _EtiquetaSituacao extends StatelessWidget {
+  final SubjectGrade subject;
+
+  const _EtiquetaSituacao({required this.subject});
+
+  @override
+  Widget build(BuildContext context) {
+    final texto = subject.rotuloSituacao;
+    if (subject.encerrada) return EtiquetaStatus.neutra(texto);
+    return switch (subject.status) {
+      SituacaoDisciplina.aprovado => EtiquetaStatus.sucesso(texto),
+      SituacaoDisciplina.recuperacao => EtiquetaStatus.aviso(texto),
+      SituacaoDisciplina.reprovado => EtiquetaStatus.perigo(texto),
+      SituacaoDisciplina.cursando => EtiquetaStatus.info(texto),
+      SituacaoDisciplina.semNotas => EtiquetaStatus.neutra(texto),
+    };
+  }
+}
+
+/// Celular: uma disciplina por cartão, com a média e a situação sempre à vista.
+class _CartaoDisciplina extends StatelessWidget {
+  final SubjectGrade subject;
+
+  const _CartaoDisciplina({required this.subject});
+
+  @override
+  Widget build(BuildContext context) {
+    return CartaoDaLista(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(child: _NomeDisciplina(subject: subject)),
+              const SizedBox(width: 8),
+              _EtiquetaSituacao(subject: subject),
             ],
           ),
-          // ========================================================
-          // A SOLUÇÃO: LayoutBuilder + ConstrainedBox
-          // ========================================================
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              return SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: ConstrainedBox(
-                  // Força a tabela a ter, no mínimo, a largura do container pai!
-                  constraints: BoxConstraints(minWidth: constraints.maxWidth),
-                  child: DataTable(
-                    horizontalMargin: 24,
-                    columnSpacing: 16,
-                    columns: const [
-                      DataColumn(label: Text('Disciplina')),
-                      DataColumn(label: Text('1º Bimestre'), numeric: true),
-                      DataColumn(label: Text('2º Bimestre'), numeric: true),
-                      DataColumn(label: Text('3º Bimestre'), numeric: true),
-                      DataColumn(label: Text('4º Bimestre'), numeric: true),
-                      DataColumn(label: Text('Média'), numeric: true),
-                      DataColumn(label: Text('Situação')),
+          const SizedBox(height: 12),
+          IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Container(
+                  width: 76,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 8,
+                  ),
+                  decoration: BoxDecoration(
+                    color: EstilosApp.superficieSuave,
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      const RotuloPequeno('Média'),
+                      TextoNota(
+                        subject.media,
+                        tamanho: 22,
+                        peso: FontWeight.w700,
+                      ),
                     ],
-                    rows: subjects.map((subject) {
-                      return DataRow(
-                        onSelectChanged: (selected) {
-                          if (selected == true) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                content: Text('Detalhes: ${subject.name}'),
-                              ),
-                            );
-                          }
-                        },
-                        cells: [
-                          DataCell(Text(subject.name)),
-                          for (var i = 0; i < bimestresDoAno; i++)
-                            DataCell(Text(subject.notaDoBimestre(i))),
-                          DataCell(
-                            Text(subject.media?.toStringAsFixed(2) ?? '—'),
-                          ),
-                          DataCell(
-                            Container(
-                              decoration: BoxDecoration(
-                                color: subject.corSituacao.withAlpha(25),
-                                borderRadius: BorderRadius.circular(16),
-                              ),
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 12,
-                                vertical: 6,
-                              ),
-                              child: Text(
-                                subject.rotuloSituacao,
-                                style: TextStyle(
-                                  fontSize: 14,
-                                  color: subject.corSituacao,
-                                  fontWeight: FontWeight.bold,
-                                ),
+                  ),
+                ),
+                for (var i = 0; i < bimestresDoAno; i++) ...[
+                  const SizedBox(width: 4),
+                  Expanded(
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(vertical: 6),
+                      decoration: BoxDecoration(
+                        border: Border.all(color: EstilosApp.border),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                              '${i + 1}º bim.',
+                              style: const TextStyle(
+                                fontSize: 11,
+                                color: EstilosApp.textoSecundario,
                               ),
                             ),
                           ),
+                          const SizedBox(height: 2),
+                          FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: TextoNota(
+                              subject.notaOuNada(i),
+                              tamanho: 15,
+                            ),
+                          ),
                         ],
-                      );
-                    }).toList(),
+                      ),
+                    ),
                   ),
-                ),
-              );
-            },
+                ],
+              ],
+            ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }
@@ -744,7 +992,7 @@ class ImportantInfoWidget extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       decoration: BoxDecoration(
-        color: EstilosApp.lightBlueBg,
+        color: EstilosApp.infoFundo,
         borderRadius: BorderRadius.circular(12),
       ),
       padding: const EdgeInsets.all(20.0),
@@ -788,7 +1036,10 @@ class BulletPoint extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text('• ', style: TextStyle(fontSize: 16, color: Colors.blue)),
+          const Text(
+            '• ',
+            style: TextStyle(fontSize: 16, color: EstilosApp.info),
+          ),
           Expanded(
             child: Text(
               text,
@@ -819,21 +1070,12 @@ class SubjectGrade {
 
   String get rotuloSituacao => encerrada ? 'Encerrada' : status.rotulo;
 
-  /// "—" quando o bimestre ainda não tem nota (0,0 no banco).
-  String notaDoBimestre(int indice) =>
-      indice < grades.length && grades[indice] > 0
-      ? grades[indice].toStringAsFixed(1)
-      : '—';
+  /// Nota do bimestre, ou null quando ainda não há (0,0 no banco).
+  double? notaOuNada(int indice) =>
+      indice < grades.length && grades[indice] > 0 ? grades[indice] : null;
 
-  Color get corSituacao => encerrada
-      ? Colors.grey
-      : switch (status) {
-          SituacaoDisciplina.aprovado => EstilosApp.primaryGreen,
-          SituacaoDisciplina.recuperacao => EstilosApp.primaryYellow,
-          SituacaoDisciplina.reprovado => EstilosApp.primaryRed,
-          SituacaoDisciplina.cursando ||
-          SituacaoDisciplina.semNotas => Colors.grey,
-        };
+  /// "—" quando o bimestre ainda não tem nota.
+  String notaDoBimestre(int indice) => formatarNota(notaOuNada(indice));
 }
 
 // class SubjectGrades {

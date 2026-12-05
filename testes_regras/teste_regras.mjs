@@ -111,6 +111,25 @@ describe("aluno", () => {
     await assertFails(getDocs(collection(db, "alunos/aluno1/intervencoes")));
   });
 
+  test("meu perfil: o aluno copia para a ficha só o e-mail já confirmado no login", async () => {
+    const db = como("aluno1", { email: "joao.novo@familia.com" });
+    // O e-mail do token (já confirmado pelo link) pode ir para os dados privados
+    await assertSucceeds(updateDoc(doc(db, "alunos/aluno1/privado/dados"), { email: "joao.novo@familia.com" }));
+    await assertSucceeds(updateDoc(doc(db, "DBSistemaTCC/aluno1"), { email: "joao.novo@familia.com" }));
+    // Outro e-mail, outro campo ou a ficha de outro aluno: não
+    await assertFails(updateDoc(doc(db, "alunos/aluno1/privado/dados"), { email: "qualquer@x.com" }));
+    await assertFails(updateDoc(doc(db, "alunos/aluno1/privado/dados"), {
+      email: "joao.novo@familia.com", faixaRenda: "alta",
+    }));
+    await assertFails(updateDoc(doc(como("aluno2", { email: "joao.novo@familia.com" }), "alunos/aluno1/privado/dados"), {
+      email: "joao.novo@familia.com",
+    }));
+    // Professor continua sem acesso aos dados privados
+    await assertFails(updateDoc(doc(como("prof", { email: "joao.novo@familia.com" }), "alunos/aluno1/privado/dados"), {
+      email: "joao.novo@familia.com",
+    }));
+  });
+
   test("ninguém se promove", async () => {
     await assertFails(updateDoc(doc(como("aluno1"), "DBSistemaTCC/aluno1"), { perfil: "direcao" }));
     await assertSucceeds(updateDoc(doc(como("aluno1"), "DBSistemaTCC/aluno1"), { nome: "João S." }));

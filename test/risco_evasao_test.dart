@@ -5,6 +5,7 @@ import 'package:sistema_tcc_final/service/perfis.dart';
 import 'package:sistema_tcc_final/service/risco_evasao.dart';
 import 'package:sistema_tcc_final/telas/tela_login.dart';
 import 'package:sistema_tcc_final/telas/usuarioAluno/tela_aluno.dart';
+import 'package:sistema_tcc_final/utils/estilos_app.dart';
 
 void main() {
   group('NivelRisco', () {
@@ -135,7 +136,7 @@ void main() {
         8.0,
         SituacaoDisciplina.cursando,
       );
-      expect(linha.notaDoBimestre(0), '8.0');
+      expect(linha.notaDoBimestre(0), '8,0');
       expect(linha.notaDoBimestre(1), '—');
       expect(linha.notaDoBimestre(3), '—'); // lista antiga, com menos notas
     });
@@ -195,7 +196,7 @@ void main() {
     expect(r.fatores, hasLength(1));
   });
 
-  testWidgets('etiqueta mostra ícone, rótulo e votos', (tester) async {
+  testWidgets('etiqueta mostra o nível escrito e os votos', (tester) async {
     await tester.pumpWidget(
       const MaterialApp(
         home: Scaffold(
@@ -203,8 +204,8 @@ void main() {
         ),
       ),
     );
-    expect(find.text('Alto · 6 de 7 redes'), findsOneWidget);
-    expect(find.byIcon(NivelRisco.alto.icone), findsOneWidget);
+    expect(find.text('Alto'), findsOneWidget);
+    expect(find.text('6 de 7 redes'), findsOneWidget);
   });
 
   group('Frequência na tela do aluno', () {
@@ -250,6 +251,7 @@ void main() {
     Future<void> mostrar(WidgetTester tester, Map<String, dynamic>? dados) =>
         tester.pumpWidget(
           MaterialApp(
+            theme: EstilosApp.temaDoApp(),
             home: Scaffold(body: CartaoFrequencia(dados: Stream.value(dados))),
           ),
         );
@@ -277,6 +279,7 @@ void main() {
     ) async {
       await tester.pumpWidget(
         MaterialApp(
+          theme: EstilosApp.temaDoApp(),
           home: Scaffold(
             body: GradeTableWidget(
               subjects: [
@@ -300,8 +303,9 @@ void main() {
       );
       expect(find.text('Encerrada'), findsOneWidget);
       expect(find.text('Cursando'), findsOneWidget);
-      expect(find.text('7.50'), findsOneWidget); // a média continua aparecendo
-      expect(find.text('8.0'), findsOneWidget);
+      expect(find.text('7,5'), findsOneWidget); // a média continua aparecendo
+      expect(find.text('8,0'), findsOneWidget);
+      expect(find.textContaining('Saiu da disciplina'), findsOneWidget);
     });
   });
 }

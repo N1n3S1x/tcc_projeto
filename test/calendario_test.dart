@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sistema_tcc_final/service/consultas_alunos.dart';
 import 'package:sistema_tcc_final/telas/usuarioDiretoria/calendario_view.dart';
+import 'package:sistema_tcc_final/utils/estilos_app.dart';
 
 class FonteEventosMemoria implements FonteEventos {
   final List<EventoEscolar> eventos = [];
@@ -71,6 +72,7 @@ Future<void> _abrir(
   addTearDown(tester.view.reset);
   await tester.pumpWidget(
     MaterialApp(
+      theme: EstilosApp.temaDoApp(),
       home: Scaffold(
         body: CalendarioView(fonte: fonte, hoje: _hoje),
       ),

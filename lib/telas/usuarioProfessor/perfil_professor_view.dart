@@ -5,6 +5,7 @@ import 'package:sistema_tcc_final/service/Model/professor/professor.dart';
 import 'package:sistema_tcc_final/service/sessao.dart';
 import 'package:sistema_tcc_final/service/texto.dart';
 import 'package:sistema_tcc_final/utils/estilos_app.dart';
+import 'package:sistema_tcc_final/widgets/perfil_comum.dart';
 
 // ============================================================================
 // TELA 5: MEU PERFIL (o professor edita os próprios dados e a senha)
@@ -84,7 +85,7 @@ class PerfilProfessorView extends StatelessWidget {
               ),
               const Text(
                 "Seus dados de contato e a sua senha de acesso.",
-                style: TextStyle(color: Colors.black87),
+                style: TextStyle(color: EstilosApp.textDark),
               ),
               const SizedBox(height: 24),
               _DadosPessoais(
@@ -94,7 +95,7 @@ class PerfilProfessorView extends StatelessWidget {
                 acoes: acoes,
               ),
               const SizedBox(height: 24),
-              _TrocaDeSenha(acoes: acoes),
+              TrocaDeSenhaPerfil(trocarSenha: acoes.trocarSenha),
             ],
           ),
         ),
@@ -102,94 +103,6 @@ class PerfilProfessorView extends StatelessWidget {
     );
   }
 }
-
-// ---------------------------------------------------------------------------
-// Peças comuns
-// ---------------------------------------------------------------------------
-class _Secao extends StatelessWidget {
-  final String titulo;
-  final String? descricao;
-  final List<Widget> filhos;
-
-  const _Secao({required this.titulo, this.descricao, required this.filhos});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(24),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: EstilosApp.border),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            titulo,
-            style: const TextStyle(
-              fontSize: 18,
-              fontWeight: FontWeight.bold,
-              color: EstilosApp.textDark,
-            ),
-          ),
-          if (descricao != null) ...[
-            const SizedBox(height: 4),
-            Text(
-              descricao!,
-              style: const TextStyle(fontSize: 13, color: Colors.black54),
-            ),
-          ],
-          const SizedBox(height: 20),
-          ...filhos,
-        ],
-      ),
-    );
-  }
-}
-
-InputDecoration _decoracao(String rotulo, {String? dica, Widget? sufixo}) =>
-    InputDecoration(
-      labelText: rotulo,
-      hintText: dica,
-      suffixIcon: sufixo,
-      border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
-      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-    );
-
-Widget _informacao(String rotulo, String valor) => Padding(
-  padding: const EdgeInsets.only(bottom: 12),
-  child: Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      Text(rotulo, style: const TextStyle(fontSize: 12, color: Colors.black54)),
-      const SizedBox(height: 2),
-      Text(valor, style: const TextStyle(color: EstilosApp.textDark)),
-    ],
-  ),
-);
-
-Widget _botaoSalvar({
-  required String texto,
-  required String textoSalvando,
-  required bool salvando,
-  required VoidCallback? aoClicar,
-  required IconData icone,
-}) => ElevatedButton.icon(
-  onPressed: salvando ? null : aoClicar,
-  icon: salvando
-      ? const SizedBox(
-          width: 18,
-          height: 18,
-          child: CircularProgressIndicator(strokeWidth: 2),
-        )
-      : Icon(icone),
-  label: Text(salvando ? textoSalvando : texto),
-  style: ElevatedButton.styleFrom(
-    padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
-  ),
-);
 
 // ---------------------------------------------------------------------------
 // Dados pessoais
@@ -254,7 +167,7 @@ class _DadosPessoaisState extends State<_DadosPessoais> {
         ..showSnackBar(
           const SnackBar(
             content: Text("Dados atualizados."),
-            backgroundColor: Colors.green,
+            backgroundColor: EstilosApp.sucesso,
           ),
         );
     } catch (erro) {
@@ -263,7 +176,7 @@ class _DadosPessoaisState extends State<_DadosPessoais> {
         ..showSnackBar(
           SnackBar(
             content: Text("Não foi possível salvar os dados: $erro"),
-            backgroundColor: Colors.red,
+            backgroundColor: EstilosApp.perigo,
           ),
         );
     }
@@ -279,7 +192,7 @@ class _DadosPessoaisState extends State<_DadosPessoais> {
       return validos.isEmpty ? 'Nenhuma vinculada' : validos.join(', ');
     }
 
-    return _Secao(
+    return SecaoPerfil(
       titulo: "Dados pessoais",
       descricao:
           "Turmas, disciplinas e e-mail de acesso são definidos pela secretaria.",
@@ -293,7 +206,7 @@ class _DadosPessoaisState extends State<_DadosPessoais> {
                 controller: _nome,
                 enabled: !_salvando,
                 textCapitalization: TextCapitalization.words,
-                decoration: _decoracao("Nome completo"),
+                decoration: decoracaoCampoPerfil("Nome completo"),
                 validator: (v) => (v ?? '').trim().length < 3
                     ? "Informe o seu nome completo"
                     : null,
@@ -303,7 +216,7 @@ class _DadosPessoaisState extends State<_DadosPessoais> {
                 controller: _telefone,
                 enabled: !_salvando,
                 keyboardType: TextInputType.phone,
-                decoration: _decoracao(
+                decoration: decoracaoCampoPerfil(
                   "Telefone (opcional)",
                   dica: "(91) 99999-0000",
                 ),
@@ -315,144 +228,17 @@ class _DadosPessoaisState extends State<_DadosPessoais> {
           ),
         ),
         const SizedBox(height: 20),
-        _informacao("E-mail de acesso", p.email ?? '—'),
-        _informacao("Matrícula", p.matricula.toString()),
-        _informacao("Turmas", lista(p.turmas)),
-        _informacao("Disciplinas", lista(p.disciplinas)),
+        informacaoPerfil("E-mail de acesso", p.email ?? '—'),
+        informacaoPerfil("Matrícula", p.matricula.toString()),
+        informacaoPerfil("Turmas", lista(p.turmas)),
+        informacaoPerfil("Disciplinas", lista(p.disciplinas)),
         const SizedBox(height: 4),
-        _botaoSalvar(
+        botaoSalvarPerfil(
           texto: "Salvar dados",
           textoSalvando: "Salvando...",
           salvando: _salvando,
           icone: Icons.save_outlined,
           aoClicar: _mudou ? _salvar : null,
-        ),
-      ],
-    );
-  }
-}
-
-// ---------------------------------------------------------------------------
-// Senha
-// ---------------------------------------------------------------------------
-class _TrocaDeSenha extends StatefulWidget {
-  final AcoesPerfilProfessor acoes;
-
-  const _TrocaDeSenha({required this.acoes});
-
-  @override
-  State<_TrocaDeSenha> createState() => _TrocaDeSenhaState();
-}
-
-class _TrocaDeSenhaState extends State<_TrocaDeSenha> {
-  final _formulario = GlobalKey<FormState>();
-  final _atual = TextEditingController();
-  final _nova = TextEditingController();
-  final _confirmacao = TextEditingController();
-  bool _ocultar = true;
-  bool _salvando = false;
-
-  @override
-  void dispose() {
-    _atual.dispose();
-    _nova.dispose();
-    _confirmacao.dispose();
-    super.dispose();
-  }
-
-  Future<void> _trocar() async {
-    if (!_formulario.currentState!.validate()) return;
-    // Cada aviso substitui o anterior (senão o novo espera o antigo sumir)
-    final mensageiro = ScaffoldMessenger.of(context)..hideCurrentSnackBar();
-    setState(() => _salvando = true);
-    String? erro;
-    try {
-      await widget.acoes.trocarSenha(
-        senhaAtual: _atual.text,
-        novaSenha: _nova.text,
-      );
-    } on FirebaseAuthException catch (e) {
-      erro = mensagemErroSenhaAtual(e.code);
-    } catch (_) {
-      erro = mensagemErroSenhaAtual('');
-    }
-    if (!mounted) return;
-    setState(() => _salvando = false);
-    if (erro == null) {
-      _formulario.currentState!.reset();
-      _atual.clear();
-      _nova.clear();
-      _confirmacao.clear();
-    }
-    mensageiro.showSnackBar(
-      SnackBar(
-        content: Text(
-          erro ?? "Senha alterada. Use a nova senha no próximo login.",
-        ),
-        backgroundColor: erro == null ? Colors.green : Colors.red,
-      ),
-    );
-  }
-
-  Widget _campo(
-    String rotulo,
-    TextEditingController controlador,
-    String? Function(String?) validar,
-  ) => Padding(
-    padding: const EdgeInsets.only(bottom: 16),
-    child: TextFormField(
-      controller: controlador,
-      obscureText: _ocultar,
-      enabled: !_salvando,
-      decoration: _decoracao(
-        rotulo,
-        sufixo: IconButton(
-          tooltip: _ocultar ? "Mostrar senhas" : "Ocultar senhas",
-          icon: Icon(_ocultar ? Icons.visibility : Icons.visibility_off),
-          onPressed: () => setState(() => _ocultar = !_ocultar),
-        ),
-      ),
-      validator: validar,
-    ),
-  );
-
-  @override
-  Widget build(BuildContext context) {
-    return _Secao(
-      titulo: "Senha",
-      descricao: "Para trocar, confirme primeiro a senha que você usa hoje.",
-      filhos: [
-        Form(
-          key: _formulario,
-          child: Column(
-            children: [
-              _campo(
-                "Senha atual",
-                _atual,
-                (v) => (v ?? '').isEmpty ? "Digite a senha atual" : null,
-              ),
-              _campo("Nova senha", _nova, (v) {
-                final senha = v ?? '';
-                if (senha.length < 6) return "Use ao menos 6 caracteres";
-                if (senha == _atual.text) {
-                  return "Use uma senha diferente da atual";
-                }
-                return null;
-              }),
-              _campo(
-                "Confirme a nova senha",
-                _confirmacao,
-                (v) => v == _nova.text ? null : "As senhas não são iguais",
-              ),
-            ],
-          ),
-        ),
-        _botaoSalvar(
-          texto: "Trocar senha",
-          textoSalvando: "Trocando...",
-          salvando: _salvando,
-          icone: Icons.lock_reset,
-          aoClicar: _trocar,
         ),
       ],
     );

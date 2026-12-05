@@ -71,6 +71,84 @@ Future<void> trocarSenhaComSenhaAtual(
   await aplicarNovaSenha(auth, novaSenha);
 }
 
+/// "Esqueci minha senha", no login: o Firebase manda ao e-mail um link para
+/// criar uma senha nova. Se não houver conta com esse e-mail, a resposta é a
+/// mesma de quando há, para a tela não revelar quem tem conta na escola.
+Future<void> enviarLinkRecuperacao(FirebaseAuth auth, String email) async {
+  try {
+    await auth.sendPasswordResetEmail(email: email.trim());
+  } on FirebaseAuthException catch (erro) {
+    if (erro.code != 'user-not-found') rethrow;
+  }
+}
+
+String mensagemErroRecuperacao(String codigo) => switch (codigo) {
+  'invalid-email' => 'Informe um e-mail válido.',
+  'too-many-requests' =>
+    'Muitas tentativas seguidas. Aguarde alguns minutos e tente de novo.',
+  'network-request-failed' =>
+    'Sem conexão com a internet. Verifique a rede e tente de novo.',
+  _ => 'Não foi possível enviar o link. Tente novamente.',
+};
+
+/// Troca de e-mail feita pela própria pessoa ("Meu perfil" do aluno). O
+/// Firebase manda um link ao e-mail NOVO e só troca depois do clique: assim
+/// ninguém passa a conta para um e-mail que não é seu. Até lá, o login continua
+/// com o e-mail atual.
+Future<void> trocarEmailComSenhaAtual(
+  FirebaseAuth auth, {
+  required String senhaAtual,
+  required String novoEmail,
+}) async {
+  final usuario = auth.currentUser!;
+  await usuario.reauthenticateWithCredential(
+    EmailAuthProvider.credential(email: usuario.email!, password: senhaAtual),
+  );
+  await usuario.verifyBeforeUpdateEmail(novoEmail.trim().toLowerCase());
+}
+
+String mensagemErroTrocaEmail(String codigo) => switch (codigo) {
+  'wrong-password' ||
+  'invalid-credential' ||
+  'INVALID_LOGIN_CREDENTIALS' => 'A senha atual está incorreta.',
+  'email-already-in-use' => 'Este e-mail já é usado por outra conta.',
+  'invalid-email' || 'invalid-new-email' => 'Informe um e-mail válido.',
+  'too-many-requests' =>
+    'Muitas tentativas seguidas. Aguarde alguns minutos e tente de novo.',
+  'network-request-failed' =>
+    'Sem conexão com a internet. Verifique a rede e tente de novo.',
+  _ => 'Não foi possível enviar o link de confirmação. Tente novamente.',
+};
+
+/// Depois que a troca de e-mail é confirmada pelo link, o login passa a usar o
+/// e-mail novo. Na entrada, copia-o para o cadastro de acesso e, no caso do
+/// aluno, para os dados que a secretaria vê. Uma falha aqui não impede o login.
+Future<void> sincronizarEmailDaConta({
+  required FirebaseFirestore banco,
+  required String uid,
+  required String? emailDaConta,
+  required Map<String, dynamic> cadastro,
+  required bool ehAluno,
+}) async {
+  final email = emailDaConta?.trim().toLowerCase();
+  if (email == null || email.isEmpty || cadastro['email'] == email) return;
+  try {
+    await banco.collection('DBSistemaTCC').doc(uid).update({'email': email});
+    if (ehAluno) {
+      await banco
+          .collection('alunos')
+          .doc(uid)
+          .collection('privado')
+          .doc('dados')
+          .update({'email': email});
+    }
+  } catch (erro) {
+    if (kDebugMode) {
+      print('Não foi possível atualizar o e-mail do cadastro: $erro');
+    }
+  }
+}
+
 /// Mensagem da troca de senha feita na tela "Meu perfil".
 String mensagemErroSenhaAtual(String codigo) => switch (codigo) {
   'wrong-password' ||

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sistema_tcc_final/service/sessao.dart';
 import 'package:sistema_tcc_final/telas/tela_trocar_senha.dart';
+import 'package:sistema_tcc_final/utils/estilos_app.dart';
 
 const _provisoria = 'provisoria1';
 
@@ -29,6 +30,7 @@ Future<void> _abrir(
   addTearDown(tester.view.reset);
   await tester.pumpWidget(
     MaterialApp(
+      theme: EstilosApp.temaDoApp(),
       home: TelaTrocarSenha(
         senhaProvisoria: _provisoria,
         telaSeguinte: const Text('Tela do perfil'),

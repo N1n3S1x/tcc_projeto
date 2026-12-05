@@ -10,9 +10,9 @@ import 'package:sistema_tcc_final/utils/estilos_app.dart';
 // Recebe as atividades do próprio professor e filtra na tela: são poucas por
 // pessoa, então os filtros respondem na hora e não exigem índice no Firestore.
 
-const Color _corDestaque = EstilosApp.destaque;
+const Color _corDestaque = EstilosApp.primary;
 const int _passoDaLista = 20;
-const Color _corDoTextoDoFiltro = Color(0xFF0F172A);
+const Color _corDoTextoDoFiltro = EstilosApp.tituloCartao;
 
 /// Aparência dos seletores de período da seção de atividades.
 Widget temaDoSeletorDePeriodo(BuildContext context, Widget? child) {
@@ -23,7 +23,7 @@ Widget temaDoSeletorDePeriodo(BuildContext context, Widget? child) {
         primary: _corDestaque, // O nosso tom Índigo/Roxo padrão
         onPrimary: Colors.white,
         surface: Colors.white,
-        onSurface: Color(0xFF0F172A), // Texto escuro profissional
+        onSurface: EstilosApp.tituloCartao, // Texto escuro profissional
         secondary: _corDestaque,
       ),
       // Estilização global dos textos e botões do pop-up do calendário
@@ -52,7 +52,7 @@ Widget temaDoSeletorDePeriodo(BuildContext context, Widget? child) {
           borderRadius: BorderRadius.circular(16),
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withAlpha(25),
+              color: EstilosApp.cardShadow,
               blurRadius: 20,
               offset: const Offset(0, 10),
             ),
@@ -171,7 +171,7 @@ class _AtividadesPublicadasViewState extends State<AtividadesPublicadasView> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text("Não foi possível salvar: $erro"),
-            backgroundColor: Colors.redAccent,
+            backgroundColor: EstilosApp.perigo,
           ),
         );
       }
@@ -247,7 +247,7 @@ class _AtividadesPublicadasViewState extends State<AtividadesPublicadasView> {
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: Colors.grey.shade200),
+        border: Border.all(color: EstilosApp.border),
       ),
       child: StreamBuilder<List<AtividadePublicada>>(
         stream: widget.atividades,
@@ -261,7 +261,7 @@ class _AtividadesPublicadasViewState extends State<AtividadesPublicadasView> {
                 style: TextStyle(
                   fontSize: 18,
                   fontWeight: FontWeight.bold,
-                  color: Color(0xFF0F172A),
+                  color: EstilosApp.tituloCartao,
                 ),
               ),
               const SizedBox(height: 16),
@@ -328,7 +328,7 @@ class _AtividadesPublicadasViewState extends State<AtividadesPublicadasView> {
       suffixIcon: sufixo,
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(8),
-        borderSide: BorderSide(color: Colors.grey.shade300),
+        borderSide: BorderSide(color: EstilosApp.bordaCampo),
       ),
       contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
     );
@@ -403,7 +403,7 @@ class _AtividadesPublicadasViewState extends State<AtividadesPublicadasView> {
         child: Text(
           texto,
           textAlign: TextAlign.center,
-          style: const TextStyle(color: Colors.grey),
+          style: const TextStyle(color: EstilosApp.textoSecundario),
         ),
       ),
     );
@@ -439,7 +439,10 @@ class _AtividadesPublicadasViewState extends State<AtividadesPublicadasView> {
           encontradas.length == 1
               ? "1 atividade"
               : "${encontradas.length} atividades",
-          style: const TextStyle(fontSize: 12, color: Colors.black54),
+          style: const TextStyle(
+            fontSize: 12,
+            color: EstilosApp.textoSecundario,
+          ),
         ),
         const SizedBox(height: 8),
         for (final atividade in visiveis)
@@ -494,9 +497,9 @@ class _CartaoAtividade extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: 8),
       padding: const EdgeInsets.fromLTRB(14, 14, 14, 6),
       decoration: BoxDecoration(
-        color: const Color(0xFFF8FAFC),
+        color: EstilosApp.superficieSuave,
         borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: Colors.grey.shade200),
+        border: Border.all(color: EstilosApp.border),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -510,7 +513,7 @@ class _CartaoAtividade extends StatelessWidget {
                 atividade.titulo,
                 style: const TextStyle(
                   fontWeight: FontWeight.bold,
-                  color: Color(0xFF0F172A),
+                  color: EstilosApp.tituloCartao,
                 ),
               ),
               _EtiquetaSituacao(situacao),
@@ -524,7 +527,10 @@ class _CartaoAtividade extends StatelessWidget {
           const SizedBox(height: 2),
           Text(
             "Período: ${atividade.periodo}",
-            style: const TextStyle(fontSize: 12, color: Colors.black54),
+            style: const TextStyle(
+              fontSize: 12,
+              color: EstilosApp.textoSecundario,
+            ),
           ),
           if (atividade.descricao.isNotEmpty) ...[
             const SizedBox(height: 6),
@@ -532,7 +538,10 @@ class _CartaoAtividade extends StatelessWidget {
               atividade.descricao,
               maxLines: 3,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 13, color: Color(0xFF334155)),
+              style: const TextStyle(
+                fontSize: 13,
+                color: EstilosApp.rotuloCampo,
+              ),
             ),
           ],
           const SizedBox(height: 4),
@@ -580,12 +589,12 @@ class _EtiquetaSituacao extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final (cor, icone) = switch (situacao) {
-      SituacaoAtividade.aberta => (Colors.green.shade700, Icons.lock_open),
+      SituacaoAtividade.aberta => (EstilosApp.sucesso, Icons.lock_open),
       SituacaoAtividade.prazoEncerrado => (
-        const Color(0xFFB45309),
+        EstilosApp.avisoTexto,
         Icons.schedule,
       ),
-      SituacaoAtividade.fechada => (Colors.grey.shade700, Icons.lock),
+      SituacaoAtividade.fechada => (EstilosApp.textoSecundario, Icons.lock),
     };
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),

@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sistema_tcc_final/service/Model/aluno/aluno.dart';
 import 'package:sistema_tcc_final/service/Model/professor/atividade.dart';
 import 'package:sistema_tcc_final/telas/usuarioProfessor/atividades_publicadas_view.dart';
+import 'package:sistema_tcc_final/utils/estilos_app.dart';
 
 class AcoesFalsas implements AcoesAtividades {
   AcoesFalsas({this.alunos = const [], this.entregas = const []});
@@ -127,6 +128,7 @@ Future<void> _abrir(
   addTearDown(tester.view.reset);
   await tester.pumpWidget(
     MaterialApp(
+      theme: EstilosApp.temaDoApp(),
       home: Scaffold(
         // Mesma situação da tela do professor: margem de 32 dentro de uma rolagem
         body: SingleChildScrollView(

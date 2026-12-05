@@ -50,3 +50,7 @@ String? formatarTelefone(String texto) {
   final meio = digitos.length - 4;
   return '(${digitos.substring(0, 2)}) ${digitos.substring(2, meio)}-${digitos.substring(meio)}';
 }
+
+/// E-mail com cara de válido (algo@dominio.tld), sem espaços.
+bool emailValido(String texto) =>
+    RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(texto.trim());

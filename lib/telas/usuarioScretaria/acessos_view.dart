@@ -8,6 +8,8 @@ import 'package:sistema_tcc_final/service/Model/professor/professor.dart';
 import 'package:sistema_tcc_final/service/consultas_alunos.dart';
 import 'package:sistema_tcc_final/service/escola.dart';
 import 'package:sistema_tcc_final/utils/estilos_app.dart';
+import 'package:sistema_tcc_final/service/texto.dart';
+export 'package:sistema_tcc_final/service/texto.dart' show emailValido;
 
 // ============================================================================
 // CONTAS DE ACESSO (secretaria)
@@ -16,9 +18,6 @@ import 'package:sistema_tcc_final/utils/estilos_app.dart';
 // quem está logado). Padrão do sistema para dar acesso: sem senha inicial, a pessoa
 // define a dela com o link que a secretaria entrega; com senha inicial, ela é
 // provisória e o app obriga a troca no primeiro login.
-
-bool emailValido(String texto) =>
-    RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(texto.trim());
 
 class AcessoGerado {
   final String uid;
@@ -160,7 +159,7 @@ Future<void> _mostrarAcesso(
               width: double.infinity,
               padding: const EdgeInsets.all(10),
               decoration: BoxDecoration(
-                color: const Color(0xFFF8FAFC),
+                color: EstilosApp.superficieSuave,
                 border: Border.all(color: EstilosApp.border),
                 borderRadius: BorderRadius.circular(8),
               ),
@@ -174,7 +173,7 @@ Future<void> _mostrarAcesso(
             const Text(
               "Quem tiver o link consegue definir a senha, então envie só para a pessoa. "
               "O link vale por tempo limitado: se expirar, gere outro aqui.",
-              style: TextStyle(fontSize: 12, color: Colors.black54),
+              style: TextStyle(fontSize: 12, color: EstilosApp.textoSecundario),
             ),
           ],
         ),
@@ -199,7 +198,7 @@ Future<void> _mostrarAcesso(
 
 void _avisarErro(BuildContext context, String mensagem) {
   ScaffoldMessenger.of(context).showSnackBar(
-    SnackBar(content: Text(mensagem), backgroundColor: Colors.redAccent),
+    SnackBar(content: Text(mensagem), backgroundColor: EstilosApp.perigo),
   );
 }
 
@@ -320,7 +319,7 @@ class _SituacaoAcesso extends StatelessWidget {
         Icon(
           temAcesso ? Icons.check_circle_outline : Icons.block,
           size: 14,
-          color: temAcesso ? Colors.green : Colors.grey,
+          color: temAcesso ? EstilosApp.sucesso : EstilosApp.textoSecundario,
         ),
         const SizedBox(width: 4),
         Text(temAcesso ? "Com acesso" : "Sem acesso", style: _estiloInfo),
@@ -333,7 +332,7 @@ const _estiloNome = TextStyle(
   fontWeight: FontWeight.w600,
   color: EstilosApp.textDark,
 );
-const _estiloInfo = TextStyle(fontSize: 12, color: Colors.black54);
+const _estiloInfo = TextStyle(fontSize: 12, color: EstilosApp.textoSecundario);
 
 // ---------------------------------------------------------------------------
 // Acesso dos alunos
@@ -583,7 +582,7 @@ class _AcessoAlunosViewState extends State<AcessoAlunosView> {
         child: Center(
           child: Text(
             "Nenhum aluno encontrado.",
-            style: TextStyle(color: Colors.grey),
+            style: TextStyle(color: EstilosApp.textoSecundario),
           ),
         ),
       );
@@ -876,7 +875,7 @@ class _ProfessoresViewState extends State<ProfessoresView> {
                 child: Center(
                   child: Text(
                     "Nenhum professor cadastrado.",
-                    style: TextStyle(color: Colors.grey),
+                    style: TextStyle(color: EstilosApp.textoSecundario),
                   ),
                 ),
               )
