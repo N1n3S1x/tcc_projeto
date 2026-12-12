@@ -27,15 +27,15 @@ class BaseAPI(unittest.TestCase):
     def setUp(self):
         self.repo = apoio.RepositorioMemoria(
             alunos={
-                "a1": {"nome": "Ana", "turma": "9º Ano A", "statusMatricula": "Ativo",
+                "a1": {"nome": "Ana", "turma": "3ª Série A", "statusMatricula": "Ativo",
                        "aulasRegistradas": 40, "faltas": 22, "notaMediaGeral": 3.0, "faixaRenda": "baixa"},
-                "a2": {"nome": "Bia", "turma": "9º Ano A", "statusMatricula": "Ativo", "faixaRenda": "media"},
-                "a3": {"nome": "Caio", "turma": "8º Ano B", "statusMatricula": "Evadido",
+                "a2": {"nome": "Bia", "turma": "3ª Série A", "statusMatricula": "Ativo", "faixaRenda": "media"},
+                "a3": {"nome": "Caio", "turma": "2ª Série B", "statusMatricula": "Evadido",
                        "frequencia": 45.0, "notaMediaGeral": 3.5, "faixaRenda": "baixa"},
-                "a4": {"nome": "Duda", "turma": "8º Ano B", "statusMatricula": "Transferido",
+                "a4": {"nome": "Duda", "turma": "2ª Série B", "statusMatricula": "Transferido",
                        "frequencia": 90.0, "notaMediaGeral": 8.0, "faixaRenda": "alta"},
                 # Cadastro antigo, de antes do campo statusMatricula existir
-                "a5": {"nome": "Edu", "turma": "9º Ano A", "frequencia": 95.0,
+                "a5": {"nome": "Edu", "turma": "3ª Série A", "frequencia": 95.0,
                        "notaMediaGeral": 9.0, "faixaRenda": "media"},
             },
             usuarios=PERFIS,
@@ -87,8 +87,8 @@ class TestAPI(BaseAPI):
         self.assertEqual(self.repo.historico["a1"][0]["solicitadoPor"], "u-prof")
         self.assertEqual(self.repo.historico["a1"][0]["para"], "Alto")
         # Resumo da turma atualizado no servidor (o app não precisa baixar os alunos)
-        self.assertEqual(self.repo.resumos["9o-ano-a"]["alunosAtivos"], 2)  # a5 ainda sem situação
-        self.assertEqual(self.repo.resumos["9o-ano-a"]["media"], 3.0)
+        self.assertEqual(self.repo.resumos["3a-serie-a"]["alunosAtivos"], 2)  # a5 ainda sem situação
+        self.assertEqual(self.repo.resumos["3a-serie-a"]["media"], 3.0)
 
     def test_renda_vem_da_subcolecao_privada(self):
         self.repo.alunos["a6"] = {"nome": "Gil", "statusMatricula": "Ativo", "frequencia": 50.0, "notaMediaGeral": 4.0}
@@ -117,18 +117,18 @@ class TestAPI(BaseAPI):
 
     def _aluno_editado_no_console(self, notas):
         """Média gravada 9,0, mas as notas foram trocadas direto no console do Firebase."""
-        self.repo.alunos["a7"] = {"nome": "João", "turma": "9º Ano A", "statusMatricula": "Ativo",
+        self.repo.alunos["a7"] = {"nome": "João", "turma": "3ª Série A", "statusMatricula": "Ativo",
                                   "frequencia": 40.0, "notaMediaGeral": 9.0, "faixaRenda": "baixa"}
         self.repo.disciplinas["a7"] = notas
         return self.cliente.post("/alunos/a7/risco", headers=cabecalho("t-sec")).json()
 
     def test_nota_editada_no_console_atualiza_media_e_risco(self):
-        resposta = self._aluno_editado_no_console({"Matemática": [3, 2.5, 0.0, 0.0], "Português": [4, 3.5, 0.0, 0.0]})
+        resposta = self._aluno_editado_no_console({"Matemática": [3, 2.5, 0.0, 0.0], "Língua Portuguesa": [4, 3.5, 0.0, 0.0]})
         self.assertEqual(resposta["entrada"]["notaMedia"], 3.25)
         self.assertEqual(self.repo.alunos["a7"]["notaMediaGeral"], 3.25)
         esperado = self.app.state.servico.avaliar(40.0, 3.25, "baixa").classificacao
         self.assertEqual(self.repo.alunos["a7"]["classificacaoRisco"], esperado)
-        self.assertEqual(self.repo.resumos["9o-ano-a"]["media"], (3.0 + 3.25) / 2)  # a1 e a7
+        self.assertEqual(self.repo.resumos["3a-serie-a"]["media"], (3.0 + 3.25) / 2)  # a1 e a7
         # Com a média em dia, o próximo recálculo não regrava nada
         gravacoes = self.repo.gravacoes
         self.assertFalse(self.cliente.post("/alunos/a7/risco", headers=cabecalho("t-sec")).json()["alterado"])
@@ -151,7 +151,7 @@ class TestAPI(BaseAPI):
 
     def test_recalculo_em_lote(self):
         self.assertEqual(self.cliente.post("/alunos/risco/recalcular", json={}, headers=cabecalho("t-prof")).status_code, 403)
-        resposta = self.cliente.post("/alunos/risco/recalcular", json={"turma": "9º Ano A"}, headers=cabecalho("t-prof"))
+        resposta = self.cliente.post("/alunos/risco/recalcular", json={"turma": "3ª Série A"}, headers=cabecalho("t-prof"))
         self.assertEqual(resposta.json()["processados"], 3)
         resposta = self.cliente.post("/alunos/risco/recalcular", json={}, headers=cabecalho("t-dir"))
         self.assertEqual(resposta.json()["processados"], 5)
@@ -167,10 +167,10 @@ class TestAPI(BaseAPI):
         estado = self.cliente.get("/alunos/risco/recalcular-todos", headers=cabecalho("t-sec")).json()
         self.assertEqual(estado["estado"], "concluido", estado)
         self.assertEqual((estado["total"], estado["processados"]), (5, 5))
-        self.assertEqual(set(self.repo.resumos), {"9o-ano-a"})  # 8º Ano B não tem ativos; turma extinta some
+        self.assertEqual(set(self.repo.resumos), {"3a-serie-a"})  # 2ª Série B não tem ativos; turma extinta some
         # O cadastro antigo ganhou a situação e passou a contar como ativo da turma
         self.assertEqual(self.repo.alunos["a5"]["statusMatricula"], "Ativo")
-        self.assertEqual(self.repo.resumos["9o-ano-a"]["alunosAtivos"], 3)
+        self.assertEqual(self.repo.resumos["3a-serie-a"]["alunosAtivos"], 3)
 
     def test_desfecho_e_aprendido_uma_unica_vez(self):
         self.assertEqual(self.cliente.post("/alunos/a3/desfecho", headers=cabecalho("t-prof")).status_code, 403)
@@ -188,7 +188,7 @@ class TestAPI(BaseAPI):
         self.assertNotIn("atual", self.repo.modelos)
 
     def test_concluinte_com_intervencao_nao_e_aprendido(self):
-        self.repo.alunos["a6"] = {"nome": "Gil", "turma": "8º Ano B", "statusMatricula": "Concluído", "frequencia": 60.0,
+        self.repo.alunos["a6"] = {"nome": "Gil", "turma": "2ª Série B", "statusMatricula": "Concluído", "frequencia": 60.0,
                                   "notaMediaGeral": 5.0, "faixaRenda": "baixa", "totalIntervencoes": 1}
         resposta = self.cliente.post("/alunos/a6/desfecho", headers=cabecalho("t-dir")).json()
         self.assertFalse(resposta["aprendido"])
@@ -196,7 +196,7 @@ class TestAPI(BaseAPI):
         self.assertNotIn("atual", self.repo.modelos)
 
     def test_evadido_com_intervencao_nao_e_aprendido(self):
-        self.repo.alunos["a7"] = {"nome": "Iara", "turma": "8º Ano B", "statusMatricula": "Evadido", "frequencia": 60.0,
+        self.repo.alunos["a7"] = {"nome": "Iara", "turma": "2ª Série B", "statusMatricula": "Evadido", "frequencia": 60.0,
                                   "notaMediaGeral": 5.0, "faixaRenda": "baixa", "totalIntervencoes": 1}
         resposta = self.cliente.post("/alunos/a7/desfecho", headers=cabecalho("t-dir")).json()
         self.assertFalse(resposta["aprendido"])
@@ -205,7 +205,7 @@ class TestAPI(BaseAPI):
 
     def test_retreino_ignora_aluno_com_intervencao(self):
         for aluno_id, status in (("a6", "Concluído"), ("a7", "Evadido")):
-            self.repo.alunos[aluno_id] = {"nome": "Gil", "turma": "8º Ano B", "statusMatricula": status,
+            self.repo.alunos[aluno_id] = {"nome": "Gil", "turma": "2ª Série B", "statusMatricula": status,
                                           "frequencia": 60.0, "notaMediaGeral": 5.0, "faixaRenda": "baixa",
                                           "totalIntervencoes": 1}
         self.cliente.post("/modelo/retreinar", headers=cabecalho("t-dir"))
@@ -244,7 +244,7 @@ class TestAPI(BaseAPI):
 
 
 class TestContas(BaseAPI):
-    PROFESSOR = {"nome": "Rita Lima", "email": "Rita@Escola.test", "turmas": ["9º Ano A"], "disciplinas": ["Matemática"]}
+    PROFESSOR = {"nome": "Rita Lima", "email": "Rita@Escola.test", "turmas": ["3ª Série A"], "disciplinas": ["Matemática"]}
 
     def _acesso(self, aluno="a1", email="ana@familia.test", token="t-sec"):
         return self.cliente.post(f"/contas/aluno/{aluno}", json={"email": email}, headers=cabecalho(token))
@@ -318,7 +318,7 @@ class TestContas(BaseAPI):
         self.assertEqual(self.contas.perfis[uid], "professor")
         self.assertEqual(self.repo.usuarios[uid], "professor")
         self.assertEqual(self.repo.professores[uid]["email"], "rita@escola.test")
-        self.assertEqual(self.repo.professores[uid]["turmas"], ["9º Ano A"])
+        self.assertEqual(self.repo.professores[uid]["turmas"], ["3ª Série A"])
         self.assertIn("redefinir", resposta.json()["link"])
 
     def test_conta_existente_nao_vira_professor(self):
@@ -330,7 +330,7 @@ class TestContas(BaseAPI):
 
     def _professor_na_lista(self):
         self.repo.professores["p9"] = {"nome": "Rui Prado", "email": "rui@escola.test",
-                                       "turmas": ["9º Ano A"], "disciplinas": ["Artes"]}
+                                       "turmas": ["3ª Série A"], "disciplinas": ["Artes"]}
 
     def _acesso_professor(self, uid="p9", email="rui@escola.test", token="t-sec"):
         return self.cliente.post(f"/contas/professor/{uid}", json={"email": email}, headers=cabecalho(token))
@@ -345,7 +345,7 @@ class TestContas(BaseAPI):
         self.assertEqual(self.contas.contas["p9"], "rui@escola.test")
         self.assertEqual(self.contas.perfis["p9"], "professor")
         self.assertEqual(self.repo.usuarios["p9"], "professor")
-        self.assertEqual(self.repo.professores["p9"]["turmas"], ["9º Ano A"])  # não perde o que já tinha
+        self.assertEqual(self.repo.professores["p9"]["turmas"], ["3ª Série A"])  # não perde o que já tinha
 
     def test_acesso_de_professor_so_para_quem_cadastra(self):
         self._professor_na_lista()
@@ -422,7 +422,7 @@ class TestContas(BaseAPI):
         self.assertIsNone(resposta.json()["link"])
         self.assertEqual(self.contas.senhas["p9"], self.SENHA)
         self.assertIn("p9", self.repo.trocar_senha)
-        self.assertEqual(self.repo.professores["p9"]["turmas"], ["9º Ano A"])
+        self.assertEqual(self.repo.professores["p9"]["turmas"], ["3ª Série A"])
 
     def test_professor_novo_com_senha_inicial(self):
         corpo = {**self.PROFESSOR, "senha_inicial": self.SENHA}

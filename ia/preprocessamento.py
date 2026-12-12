@@ -53,7 +53,7 @@ def normalizar_busca(texto) -> str:
 
 
 def slug(texto) -> str:
-    """Identificador estável para documentos (ex.: '9º Ano A' -> '9-ano-a')."""
+    """Identificador estável para documentos (ex.: '3ª Série A' -> '3a-serie-a')."""
     return re.sub(r"[^a-z0-9]+", "-", _sem_acento(texto)).strip("-")
 
 

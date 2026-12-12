@@ -78,7 +78,7 @@ class AcoesFalsas implements AcoesAtividades {
 
 AtividadePublicada _atividade(
   String titulo, {
-  String turma = '9º Ano A',
+  String turma = '3ª Série A',
   String disciplina = 'Matemática',
   DateTime? inicio,
   DateTime? fim,
@@ -98,14 +98,14 @@ final _lista = [
   _atividade('Equações', criadoEm: DateTime(2026, 11, 1)),
   _atividade(
     'Frações',
-    turma: '9º Ano B',
+    turma: '3ª Série B',
     inicio: DateTime(2026, 12, 1),
     fim: DateTime(2026, 12, 5),
     criadoEm: DateTime(2026, 11, 3),
   ),
   _atividade(
     'Redação',
-    disciplina: 'Português',
+    disciplina: 'Língua Portuguesa',
     inicio: DateTime(2026, 10, 1),
     fim: DateTime(2026, 10, 5),
     criadoEm: DateTime(2026, 11, 2),
@@ -115,8 +115,8 @@ final _lista = [
 Future<void> _abrir(
   WidgetTester tester, {
   Stream<List<AtividadePublicada>>? atividades,
-  List<String> turmas = const ['9º Ano A', '9º Ano B'],
-  List<String> disciplinas = const ['Matemática', 'Português'],
+  List<String> turmas = const ['3ª Série A', '3ª Série B'],
+  List<String> disciplinas = const ['Matemática', 'Língua Portuguesa'],
   DateTimeRange? periodo,
   Size tamanho = const Size(1440, 900),
   bool assentar = true,
@@ -155,7 +155,7 @@ Aluno _aluno(String id, String nome) => Aluno(
   matricula: 1,
   nomeCompleto: nome,
   email: '',
-  turma: '9º Ano A',
+  turma: '3ª Série A',
 );
 
 Finder _filtroDe(String rotulo) => find.ancestor(
@@ -176,7 +176,7 @@ void main() {
       final a = AtividadePublicada.fromMap({
         'titulo': 'Equações',
         'descricao': 'Lista 1',
-        'turma': '9º Ano A',
+        'turma': '3ª Série A',
         'disciplina': 'Matemática',
         'dataInicio': Timestamp.fromDate(DateTime(2026, 11, 10)),
         'dataFim': Timestamp.fromDate(DateTime(2026, 11, 20)),
@@ -270,15 +270,15 @@ void main() {
     });
 
     test('turma, matéria e combinação', () {
-      expect(const FiltroAtividades(turma: '9º Ano A').aceita(ativ), isTrue);
-      expect(const FiltroAtividades(turma: '9º Ano B').aceita(ativ), isFalse);
+      expect(const FiltroAtividades(turma: '3ª Série A').aceita(ativ), isTrue);
+      expect(const FiltroAtividades(turma: '3ª Série B').aceita(ativ), isFalse);
       expect(
-        const FiltroAtividades(disciplina: 'Português').aceita(ativ),
+        const FiltroAtividades(disciplina: 'Língua Portuguesa').aceita(ativ),
         isFalse,
       );
       expect(
         const FiltroAtividades(
-          turma: '9º Ano A',
+          turma: '3ª Série A',
           disciplina: 'Matemática',
         ).aceita(ativ),
         isTrue,
@@ -317,7 +317,7 @@ void main() {
         await _abrir(tester, tamanho: tamanho);
         expect(find.text('3 atividades'), findsOneWidget);
         expect(find.text('Equações'), findsOneWidget);
-        await _escolher(tester, 'Todas as turmas', '9º Ano B');
+        await _escolher(tester, 'Todas as turmas', '3ª Série B');
         expect(find.text('Frações'), findsOneWidget);
         expect(find.text('Equações'), findsNothing);
         expect(tester.takeException(), isNull);
@@ -337,7 +337,7 @@ void main() {
 
     testWidgets('filtra por matéria e limpa os filtros', (tester) async {
       await _abrir(tester);
-      await _escolher(tester, 'Todas as matérias', 'Português');
+      await _escolher(tester, 'Todas as matérias', 'Língua Portuguesa');
       expect(find.text('1 atividade'), findsOneWidget);
       expect(find.text('Redação'), findsOneWidget);
 
@@ -418,9 +418,9 @@ void main() {
       await _abrir(
         tester,
         atividades: Stream.value([_atividade('Equações')]),
-        turmas: const ['9º Ano A', '9º Ano B'],
+        turmas: const ['3ª Série A', '3ª Série B'],
       );
-      await _escolher(tester, 'Todas as turmas', '9º Ano B');
+      await _escolher(tester, 'Todas as turmas', '3ª Série B');
       expect(
         find.textContaining('Nenhuma atividade encontrada'),
         findsOneWidget,
@@ -446,7 +446,7 @@ void main() {
           id: 'n',
           titulo: 'Nova',
           descricao: '',
-          turma: '9º Ano A',
+          turma: '3ª Série A',
           disciplina: 'Matemática',
         ),
       ]);
@@ -477,7 +477,7 @@ void main() {
               id: 'f',
               titulo: 'Fechada à mão',
               descricao: '',
-              turma: '9º Ano A',
+              turma: '3ª Série A',
               disciplina: 'Matemática',
               status: AtividadePublicada.statusFechada,
             ),
@@ -653,7 +653,7 @@ void main() {
         tester,
       ) async {
         final semMatematica = _aluno('a2', 'Bruno Lima')
-          ..disciplinas = ['Português', 'História'];
+          ..disciplinas = ['Língua Portuguesa', 'História'];
         final acoes = AcoesFalsas(
           alunos: [_aluno('a1', 'Ana Souza'), semMatematica],
         );

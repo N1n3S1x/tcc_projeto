@@ -9,6 +9,9 @@ Uso (na pasta ia/, com chave_firebase.json ou FIREBASE_CREDENTIALS_JSON):
   python criar_usuarios_teste.py                        contas de teste
   python criar_usuarios_teste.py --alunos-demo 40       + 40 alunos fictícios com notas e frequência
   python criar_usuarios_teste.py --remover-demo         apaga os alunos de demonstração
+  python criar_usuarios_teste.py --remover-turmas-antigas            mostra o que seria apagado das turmas
+                                                        que não são mais da escola (ex.: "9º Ano A")
+  python criar_usuarios_teste.py --remover-turmas-antigas --aplicar  apaga de fato
   python criar_usuarios_teste.py --sincronizar-perfis   grava o perfil de TODOS os usuários como
                                                         custom claim (rode uma vez após publicar as regras)
 
@@ -28,8 +31,16 @@ from repositorio import conectar_firestore
 from servico_risco import ServicoRisco
 
 SENHA_TESTE = "123456"
-TURMAS = ["9º Ano A", "9º Ano B"]
-DISCIPLINAS = ["Matemática", "Português", "Ciências", "História"]
+# Mesmas listas de lib/service/escola.dart: escola de ensino médio, com a formação
+# geral básica da LDB (art. 35-D, incluído pela Lei 14.945/2024).
+TURMAS = ["1ª Série A", "1ª Série B", "2ª Série A", "2ª Série B", "3ª Série A", "3ª Série B"]
+DISCIPLINAS = [
+    "Língua Portuguesa", "Língua Inglesa", "Artes", "Educação Física",  # linguagens
+    "Matemática",
+    "Biologia", "Física", "Química",  # ciências da natureza
+    "Filosofia", "Geografia", "História", "Sociologia",  # ciências humanas
+]
+DISCIPLINAS_DA_PROFESSORA = ["Língua Portuguesa", "Matemática"]
 FAIXA_POR_VALOR = {0.0: "baixa", 0.5: "media", 1.0: "alta"}
 
 CONTAS = [
@@ -90,6 +101,92 @@ def gravar_aluno(db, aluno_id: str, doc: dict, notas: dict, servico: ServicoRisc
     return resultado.classificacao
 
 
+def fora_da_escola(turma) -> bool:
+    """Turma que não existe mais na configuração (ex.: as do fundamental, "9º Ano A")."""
+    return turma not in TURMAS
+
+
+def remover_conta_de_aluno(db, auth, uid: str) -> bool:
+    """Apaga a conta de acesso e o perfil (DBSistemaTCC) de um aluno removido.
+    Conta com perfil de equipe nunca é apagada. Devolve se havia conta."""
+    perfil_ref = db.collection("DBSistemaTCC").document(uid)
+    perfil_snap = perfil_ref.get()
+    perfil = normalizar_perfil((perfil_snap.to_dict() or {}).get("perfil")) if perfil_snap.exists else None
+    try:
+        usuario = auth.get_user(uid)
+    except auth.UserNotFoundError:
+        usuario = None
+    claim = normalizar_perfil((usuario.custom_claims or {}).get("perfil")) if usuario else None
+    if perfil not in (None, "aluno") or claim not in (None, "aluno"):
+        print(f"  ! {uid}: a conta tem perfil de equipe e não foi apagada")
+        return False
+    if perfil_snap.exists:
+        perfil_ref.delete()
+    if usuario:
+        auth.delete_user(uid)
+    return usuario is not None
+
+
+def remover_turmas_antigas(db, auth, aplicar: bool = False) -> dict:
+    """Apaga os alunos das turmas que não são mais da escola, com tudo o que é deles
+    (notas, dados privados, intervenções, histórico de risco, conta de aluno,
+    matrículas e ocorrências), e as chamadas e atividades dessas turmas.
+    Sem `aplicar`, só mostra o que seria apagado."""
+    alunos = [s for s in db.collection("alunos").stream() if fora_da_escola((s.to_dict() or {}).get("turma"))]
+    ids = {s.id for s in alunos}
+
+    def do_aluno_ou_da_turma(snap) -> bool:
+        dados = snap.to_dict() or {}
+        return dados.get("alunoUid") in ids or fora_da_escola(dados.get("turma"))
+
+    ligados = {
+        "matriculas": [s for s in db.collection("matriculas").stream() if do_aluno_ou_da_turma(s)],
+        "ocorrencias": [s for s in db.collection("ocorrencias").stream() if do_aluno_ou_da_turma(s)],
+        "chamadas": [s for s in db.collection("chamadas").stream() if fora_da_escola((s.to_dict() or {}).get("turma"))],
+        "atividades": [s for s in db.collection("atividades").stream() if fora_da_escola((s.to_dict() or {}).get("turma"))],
+    }
+    aprendidos = sum(1 for s in alunos if (s.to_dict() or {}).get("desfechoAprendido"))
+    contagem = {"alunos": len(alunos), **{nome: len(lista) for nome, lista in ligados.items()}, "contas": 0}
+
+    print(f"Alunos fora das turmas da escola ({', '.join(TURMAS)}): {len(alunos)}")
+    for snap in sorted(alunos, key=lambda s: ((s.to_dict() or {}).get("turma") or "", (s.to_dict() or {}).get("nome") or "")):
+        dados = snap.to_dict() or {}
+        print(f"  - {dados.get('nome') or snap.id}  ({dados.get('turma') or 'sem turma'})")
+    print("Registros ligados a eles ou a essas turmas: "
+          + ", ".join(f"{len(lista)} em {nome}" for nome, lista in ligados.items()))
+
+    if not aplicar:
+        print("\nNada foi apagado. Para apagar, rode de novo com --aplicar.")
+    else:
+        for snap in alunos:
+            db.recursive_delete(snap.reference)  # inclui as subcoleções
+            if remover_conta_de_aluno(db, auth, snap.id):
+                contagem["contas"] += 1
+        for nome, lista in ligados.items():
+            for snap in lista:
+                if nome == "atividades":
+                    db.recursive_delete(snap.reference)  # inclui as entregas
+                else:
+                    snap.reference.delete()
+        print(f"\nApagados: {contagem}")
+        if aprendidos:
+            print(f"{aprendidos} desses alunos tinham desfecho aprendido pelo modelo. Para tirar esses casos do "
+                  "modelo, entre como direção e use \"Atualizar modelo\".")
+
+    professores = []
+    for snap in db.collection("professores").stream():
+        dados = snap.to_dict() or {}
+        antigas = [t for t in dados.get("turmas") or [] if fora_da_escola(t)]
+        antigas += [d for d in dados.get("disciplinas") or [] if d not in DISCIPLINAS]
+        if antigas:
+            professores.append(f"{dados.get('nome') or snap.id} ({', '.join(antigas)})")
+    if professores:
+        print("Professores com turmas ou disciplinas que não existem mais (ajuste em Secretaria > Acessos):")
+        for linha in professores:
+            print(f"  - {linha}")
+    return contagem
+
+
 def sincronizar_perfis(db, auth) -> None:
     """Copia o perfil de DBSistemaTCC para o custom claim `perfil` de cada conta e
     corrige variantes antigas no documento ('Diretor' -> 'direcao')."""
@@ -119,6 +216,11 @@ def main() -> None:
     parser.add_argument("--alunos-demo", type=int, default=0, help="quantos alunos fictícios criar")
     parser.add_argument("--remover-demo", action="store_true", help="apaga os alunos de demonstração")
     parser.add_argument("--sincronizar-perfis", action="store_true", help="perfil de todos -> custom claim")
+    parser.add_argument(
+        "--remover-turmas-antigas", action="store_true",
+        help="mostra os alunos e registros das turmas que não são mais da escola (apaga com --aplicar)",
+    )
+    parser.add_argument("--aplicar", action="store_true", help="confirma a remoção de --remover-turmas-antigas")
     args = parser.parse_args()
 
     repositorio = conectar_firestore()
@@ -130,6 +232,12 @@ def main() -> None:
 
     if args.sincronizar_perfis:
         sincronizar_perfis(db, auth)
+        return
+
+    if args.remover_turmas_antigas:
+        remover_turmas_antigas(db, auth, aplicar=args.aplicar)
+        if args.aplicar:
+            repositorio.remover_resumos_exceto(TURMAS)  # visão geral sem as turmas antigas
         return
 
     if args.remover_demo:
@@ -154,7 +262,7 @@ def main() -> None:
             gravar_aluno(db, uid, {**doc, "email": conta["email"], "temAcesso": True}, notas, servico)
         elif conta["perfil"] == "professor":
             db.collection("professores").document(uid).set(
-                {**base, "telefone": "(00) 0000-0000", "disciplinas": DISCIPLINAS[:2], "turmas": TURMAS}, merge=True
+                {**base, "telefone": "(00) 0000-0000", "disciplinas": DISCIPLINAS_DA_PROFESSORA, "turmas": TURMAS}, merge=True
             )
         else:
             db.collection("funcionarios").document(uid).set(

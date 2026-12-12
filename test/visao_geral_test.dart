@@ -67,7 +67,7 @@ void main() {
 
       expect(tester.takeException(), isNull); // nenhum estouro de layout
       expect(find.text('3000'), findsOneWidget);
-      expect(find.text('9º Ano B'), findsOneWidget); // 14ª turma, via rolagem
+      expect(find.text('3ª Série B'), findsOneWidget); // última turma da lista
       expect(banco.consultas, 1);
 
       // Reconstruir a tela não refaz as consultas ao banco

@@ -61,7 +61,7 @@ class _BancoFalso:
 class TestNotasDasDisciplinas(unittest.TestCase):
     def test_junta_as_notas_de_todas_as_disciplinas(self):
         banco = _BancoFalso({
-            "joao": [{"nome": "Matemática", "notas": [8, 7.5, 0.0, 0.0]}, {"nome": "Português", "notas": [6.0]}],
+            "joao": [{"nome": "Matemática", "notas": [8, 7.5, 0.0, 0.0]}, {"nome": "Língua Portuguesa", "notas": [6.0]}],
             "bia": [{"nome": "Artes"}],  # disciplina criada, sem o campo de notas
         })
         repo = RepositorioFirestore(banco)

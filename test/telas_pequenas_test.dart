@@ -32,7 +32,7 @@ class _Sec extends Fake implements SecretariaServices {
         for (var i = 0; i < 25; i++)
           {
             'nomeAluno': 'Maria Eduarda dos Santos Oliveira Cavalcanti $i',
-            'turma': '9º Ano A',
+            'turma': '3ª Série A',
             'nomeResponsavel': 'Francisco de Assis Pereira da Conceição',
             'status': i == 3 ? 'Aguardando documentos' : 'Confirmada',
           },
@@ -82,7 +82,7 @@ Aluno aluno(String id, String nome, {bool acesso = false}) => Aluno(
   matricula: 2026000123,
   nomeCompleto: nome,
   email: '',
-  turma: '9º Ano A',
+  turma: '3ª Série A',
   temAcesso: acesso,
 );
 
@@ -165,13 +165,13 @@ void main() {
               email: 'francisco.assis.pereira@escolaestadual.edu.br',
               matricula: 1,
               turmas: [
-                '6º Ano A',
-                '7º Ano B',
-                '8º Ano A',
-                '9º Ano A',
-                '9º Ano B',
+                '1ª Série A',
+                '1ª Série B',
+                '2ª Série A',
+                '3ª Série A',
+                '3ª Série B',
               ],
-              disciplinas: ['Matemática', 'Ciências', 'Educação Física'],
+              disciplinas: ['Matemática', 'Biologia', 'Educação Física'],
               temAcesso: false,
             ),
             Professor(
@@ -179,7 +179,7 @@ void main() {
               nome: 'Ana Dias',
               email: 'ana@escola.test',
               matricula: 2,
-              turmas: ['9º Ano A'],
+              turmas: ['3ª Série A'],
               disciplinas: ['Artes'],
               temAcesso: true,
             ),
@@ -296,7 +296,7 @@ void main() {
                 matricula: 2026000123,
                 nomeCompleto: 'Maria Eduarda dos Santos Oliveira Cavalcanti',
                 email: '',
-                turma: '9º Ano A',
+                turma: '3ª Série A',
                 frequencia: 68,
                 aulasRegistradas: 125,
               ),

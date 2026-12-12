@@ -113,7 +113,7 @@ Professor _professor(
   nome: nome,
   email: email,
   matricula: 1,
-  turmas: ['9º Ano A'],
+  turmas: ['3ª Série A'],
   disciplinas: ['Matemática', 'Artes'],
   temAcesso: temAcesso,
 );
@@ -123,7 +123,7 @@ Aluno _aluno(String id, String nome, {bool temAcesso = false}) => Aluno(
   matricula: 100,
   nomeCompleto: nome,
   email: '',
-  turma: '9º Ano A',
+  turma: '3ª Série A',
   temAcesso: temAcesso,
 );
 
@@ -502,7 +502,7 @@ void main() {
       await tester.enterText(campos.at(0), 'Rita Reis');
       await tester.enterText(campos.at(1), 'rita@escola.test');
       // A janela rola: o toque fora da área visível cairia fora dela e a fecharia
-      for (final opcao in ['9º Ano B', 'Geografia']) {
+      for (final opcao in ['3ª Série B', 'Geografia']) {
         await tester.ensureVisible(find.text(opcao));
         await tester.pumpAndSettle();
         await tester.tap(find.text(opcao));
@@ -513,7 +513,7 @@ void main() {
 
       expect(
         contas.pedidos.single,
-        'professor:Rita Reis:rita@escola.test:9º Ano B:Geografia',
+        'professor:Rita Reis:rita@escola.test:3ª Série B:Geografia',
       );
       expect(find.text('https://exemplo.test/p-novo'), findsOneWidget);
     });
@@ -531,11 +531,11 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Criar conta'), findsNothing);
       expect(find.widgetWithText(FilterChip, 'Artes'), findsOneWidget);
-      await tester.tap(find.text('8º Ano A'));
+      await tester.tap(find.text('2ª Série A'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Salvar'));
       await tester.pumpAndSettle();
-      expect(fonte.atualizado, 'p1:9º Ano A|8º Ano A:Matemática|Artes');
+      expect(fonte.atualizado, 'p1:3ª Série A|2ª Série A:Matemática|Artes');
     });
   });
 }

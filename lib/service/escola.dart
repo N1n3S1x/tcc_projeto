@@ -1,29 +1,33 @@
-// Configuração da escola compartilhada pelas telas (matrícula e filtros do painel).
-// Antes a lista de turmas ficava repetida dentro da tela da secretaria.
+// Configuração da escola compartilhada pelas telas (matrícula, filtros do
+// painel, ficha do aluno e acessos da secretaria).
 
+// Escola de ensino médio: três séries, com duas turmas em cada.
 const List<String> turmasDaEscola = [
-  "1º Ano A",
-  "1º Ano B",
-  "2º Ano A",
-  "2º Ano B",
-  "3º Ano A",
-  "3º Ano B",
-  "4º Ano A",
-  "5º Ano A",
-  "6º Ano A",
-  "7º Ano A",
-  "8º Ano A",
-  "8º Ano B",
-  "9º Ano A",
-  "9º Ano B",
+  "1ª Série A",
+  "1ª Série B",
+  "2ª Série A",
+  "2ª Série B",
+  "3ª Série A",
+  "3ª Série B",
 ];
 
+// Formação geral básica do ensino médio (LDB, art. 35-D, incluído pela
+// Lei 14.945/2024), na ordem das quatro áreas do conhecimento:
+// linguagens, matemática, ciências da natureza e ciências humanas.
+// O script ia/criar_usuarios_teste.py usa as mesmas listas.
 const List<String> disciplinasDaEscola = [
+  "Língua Portuguesa",
+  "Língua Inglesa",
+  "Artes",
+  "Educação Física",
   "Matemática",
-  "Português",
-  "Ciências",
-  "História",
+  "Biologia",
+  "Física",
+  "Química",
+  "Filosofia",
   "Geografia",
+  "História",
+  "Sociologia",
 ];
 
 /// Disciplinas que o aluno cursa (campo `disciplinas` de `alunos/{id}`, editado

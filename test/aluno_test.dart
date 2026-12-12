@@ -9,7 +9,7 @@ void main() {
     final aluno = Aluno.fromMap({
       'nome': 'Ana Souza',
       'matricula': 2026010,
-      'turma': '9º Ano A',
+      'turma': '3ª Série A',
       'aulasRegistradas': 40,
       'faltas': 22,
       'notaMediaGeral': 3.0,
@@ -53,7 +53,7 @@ void main() {
   test('aluno recém-matriculado fica "Não calculado"', () {
     final aluno = Aluno.fromMap({
       'nome': 'Bia Lima',
-      'turma': '8º Ano B',
+      'turma': '2ª Série B',
       'aulasRegistradas': 0,
       'faltas': 0,
     }, 'b2');
@@ -69,7 +69,7 @@ void main() {
       matricula: 1,
       nomeCompleto: 'Teste',
       email: 'teste@escola.com',
-      turma: '9º Ano A',
+      turma: '3ª Série A',
       riscoEvasao: 0.9,
       classificacaoRisco: 'Alto',
     );
@@ -86,7 +86,7 @@ void main() {
       email: 'teste@escola.com',
       telefone: '9999',
       faixaRenda: 'baixa',
-      turma: '9º Ano A',
+      turma: '3ª Série A',
     );
     final principal = aluno.toMap();
     for (final campo in ['email', 'telefone', 'faixaRenda', 'cpf', 'renda']) {
@@ -139,8 +139,14 @@ void main() {
 
     test('ordem: as da escola primeiro, depois as demais', () {
       expect(
-        ordenarDisciplinas({'Física', 'História', 'Matemática', 'Artes'}),
-        ['Matemática', 'História', 'Artes', 'Física'],
+        ordenarDisciplinas({
+          'Robótica',
+          'História',
+          'Espanhol',
+          'Matemática',
+          'Física',
+        }),
+        ['Matemática', 'Física', 'História', 'Espanhol', 'Robótica'],
       );
     });
 

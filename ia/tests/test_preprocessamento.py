@@ -115,6 +115,7 @@ class TestTexto(unittest.TestCase):
         self.assertEqual(pp.normalizar_busca("  João   da SILVA "), "joao da silva")
         self.assertEqual(pp.normalizar_busca(None), "")
         self.assertEqual(pp.slug("9º Ano A"), "9o-ano-a")
+        self.assertEqual(pp.slug("3ª Série A"), "3a-serie-a")
 
 
 class TestFatores(unittest.TestCase):

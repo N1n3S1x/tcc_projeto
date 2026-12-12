@@ -112,7 +112,7 @@ class _TelaCriarUsuariosState extends State<TelaCriarUsuarios> {
               frequencia: 92.5,
               renda: 1500.0,
               riscoEvasao: 0.1,
-              turma: 'Turma A',
+              turma: '1ª Série A',
             ),
           );
 
@@ -120,9 +120,9 @@ class _TelaCriarUsuariosState extends State<TelaCriarUsuarios> {
           setState(() => _status += "\n📚 Criando boletim para o aluno...");
           List<String> materiasIniciais = [
             'Matemática',
-            'Português',
+            'Língua Portuguesa',
             'História',
-            'Ciências',
+            'Biologia',
           ];
 
           for (String materia in materiasIniciais) {
@@ -140,7 +140,7 @@ class _TelaCriarUsuariosState extends State<TelaCriarUsuarios> {
               telefone: '(00) 0000-0000',
               matricula: 1, // Matrícula fictícia para teste
               // Vinculando a professora às matérias iniciais
-              disciplinas: ['Matemática', 'Ciências'],
+              disciplinas: ['Matemática', 'Biologia'],
               salario: null,
               idAuth: uid,
             ),

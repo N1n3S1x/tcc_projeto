@@ -14,7 +14,7 @@
 | `validar_base_publica.py` | Avalia o método numa base pública com alunos reais (UCI) |
 | `vies_renda_sementes.py` | Erro por faixa de renda nas 5 sementes e efeito do limiar de alerta (`resultados/vies_renda_sementes.md`) |
 | `validar_base_ufrn.py` | Avalia o método com alunos reais brasileiros (dados abertos da UFRN), com frequência, nota e renda |
-| `criar_usuarios_teste.py` | Contas de teste, alunos de demonstração e sincronização de perfis (custom claims) |
+| `criar_usuarios_teste.py` | Contas de teste, alunos de demonstração, remoção dos alunos de turmas que não existem mais e sincronização de perfis (custom claims) |
 
 ## Comandos (dentro desta pasta)
 

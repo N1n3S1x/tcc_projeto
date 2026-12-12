@@ -936,64 +936,85 @@ class _EditorDisciplinasState extends State<_EditorDisciplinas> {
     final saemComNota = _atuais
         .difference(_marcadas)
         .intersection(widget.comNota);
-    return ListView(
-      padding: _margemAba,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const Text(
-          "Disciplinas que o aluno cursa. Ele só aparece na chamada, no "
-          "lançamento de notas e nas atividades das disciplinas marcadas.",
-          style: _estiloDiscreto,
-        ),
-        const SizedBox(height: 8),
-        for (final disciplina in opcoes)
-          CheckboxListTile(
-            contentPadding: EdgeInsets.zero,
-            controlAffinity: ListTileControlAffinity.leading,
-            value: _marcadas.contains(disciplina),
-            title: Text(disciplina),
-            subtitle: _legenda(disciplina) == null
-                ? null
-                : Text(_legenda(disciplina)!, style: _estiloDiscreto),
-            onChanged: _salvando
-                ? null
-                : (marcada) => setState(
-                    () => marcada == true
-                        ? _marcadas.add(disciplina)
-                        : _marcadas.remove(disciplina),
+        Expanded(
+          child: SingleChildScrollView(
+            padding: _margemAba,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Text(
+                  "Disciplinas que o aluno cursa. Ele só aparece na chamada, no "
+                  "lançamento de notas e nas atividades das disciplinas marcadas.",
+                  style: _estiloDiscreto,
+                ),
+                const SizedBox(height: 8),
+                for (final disciplina in opcoes)
+                  CheckboxListTile(
+                    contentPadding: EdgeInsets.zero,
+                    controlAffinity: ListTileControlAffinity.leading,
+                    value: _marcadas.contains(disciplina),
+                    title: Text(disciplina),
+                    subtitle: _legenda(disciplina) == null
+                        ? null
+                        : Text(_legenda(disciplina)!, style: _estiloDiscreto),
+                    onChanged: _salvando
+                        ? null
+                        : (marcada) => setState(
+                            () => marcada == true
+                                ? _marcadas.add(disciplina)
+                                : _marcadas.remove(disciplina),
+                          ),
                   ),
-          ),
-        if (_marcadas.isEmpty)
-          const Padding(
-            padding: EdgeInsets.only(top: 4),
-            child: Text(
-              "Marque pelo menos uma disciplina.",
-              style: TextStyle(fontSize: 12, color: EstilosApp.perigo),
+              ],
             ),
           ),
-        if (saemComNota.isNotEmpty) ...[
-          const SizedBox(height: 8),
-          _Cartao(
-            child: Text(
-              "As notas já lançadas em ${_emLista(saemComNota)} continuam "
-              "no boletim, como “Encerrada”, e contam na média geral.",
-            ),
+        ),
+        // Rodapé fixo: com as 12 disciplinas do ensino médio a lista passa da
+        // altura da tela, e o aviso e o botão de salvar continuam à vista.
+        DecoratedBox(
+          decoration: const BoxDecoration(
+            border: Border(top: BorderSide(color: EstilosApp.border)),
           ),
-        ],
-        const SizedBox(height: 12),
-        Align(
-          alignment: Alignment.centerLeft,
-          child: ElevatedButton.icon(
-            onPressed: !_mudou || _marcadas.isEmpty || _salvando
-                ? null
-                : () => _salvar(context),
-            icon: _salvando
-                ? const SizedBox(
-                    width: 16,
-                    height: 16,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : const Icon(Icons.save_outlined),
-            label: const Text("Salvar disciplinas"),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (_marcadas.isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.only(bottom: 8),
+                    child: Text(
+                      "Marque pelo menos uma disciplina.",
+                      style: TextStyle(fontSize: 12, color: EstilosApp.perigo),
+                    ),
+                  ),
+                if (saemComNota.isNotEmpty)
+                  _Cartao(
+                    child: Text(
+                      "As notas já lançadas em ${_emLista(saemComNota)} "
+                      "continuam no boletim, como “Encerrada”, e contam na "
+                      "média geral.",
+                    ),
+                  ),
+                ElevatedButton.icon(
+                  onPressed: !_mudou || _marcadas.isEmpty || _salvando
+                      ? null
+                      : () => _salvar(context),
+                  icon: _salvando
+                      ? const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.save_outlined),
+                  label: const Text("Salvar disciplinas"),
+                ),
+              ],
+            ),
           ),
         ),
       ],

@@ -50,7 +50,7 @@ Aluno _aluno(String id, String nome) => Aluno(
   matricula: 2026001,
   nomeCompleto: nome,
   email: '',
-  turma: '9º Ano A',
+  turma: '3ª Série A',
   frequencia: 88,
   aulasRegistradas: 25,
 );
@@ -107,7 +107,7 @@ void main() {
 
   group('boletim', () {
     final disciplinas = [
-      _disciplina('Ciências', [7.0, 8.0, 0, 0]),
+      _disciplina('Biologia', [7.0, 8.0, 0, 0]),
       _disciplina('Matemática', [4.0, 5.0, 0, 0]),
     ];
 

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sistema_tcc_final/service/Model/aluno/aluno.dart';
 import 'package:sistema_tcc_final/service/consultas_alunos.dart';
+import 'package:sistema_tcc_final/service/escola.dart';
 
 import 'painel_risco_test.dart';
 
@@ -15,7 +16,7 @@ FonteMemoria _fonteComUmAluno() {
       matricula: 2026001,
       nomeCompleto: 'Ana Souza',
       email: '',
-      turma: '9º Ano A',
+      turma: '3ª Série A',
       frequencia: 45,
       notaMediaGeral: 3,
       riscoEvasao: 1,
@@ -94,7 +95,10 @@ void main() {
 
       await _aba(tester, 'Disciplinas');
       expect(find.text('Salvar disciplinas'), findsOneWidget);
-      expect(find.byType(CheckboxListTile), findsNWidgets(5));
+      expect(
+        find.byType(CheckboxListTile),
+        findsNWidgets(disciplinasDaEscola.length),
+      );
 
       await _aba(tester, 'Dados');
       expect(find.text('Rui Souza'), findsOneWidget);
@@ -161,6 +165,13 @@ void main() {
     );
     bool habilitado(WidgetTester tester) =>
         tester.widget<ElevatedButton>(salvar()).onPressed != null;
+    // A lista das 12 disciplinas rola; o botão de salvar fica no rodapé fixo
+    Future<void> tocar(WidgetTester tester, String disciplina) async {
+      await tester.ensureVisible(caixa(disciplina));
+      await tester.pumpAndSettle();
+      await tester.tap(caixa(disciplina));
+      await tester.pumpAndSettle();
+    }
 
     testWidgets('troca a disciplina; as notas da que sai ficam no boletim', (
       tester,
@@ -175,8 +186,7 @@ void main() {
       expect(marcada(tester, 'Geografia'), isTrue);
       expect(habilitado(tester), isFalse); // nada mudou ainda
 
-      await tester.tap(caixa('Geografia'));
-      await tester.pumpAndSettle();
+      await tocar(tester, 'Geografia');
       expect(
         find.text('Sai ao salvar; as notas ficam no boletim'),
         findsOneWidget,
@@ -190,10 +200,8 @@ void main() {
       await tester.tap(salvar());
       await tester.pumpAndSettle();
       expect(fonte.disciplinasSalvas['a1'], [
-        'Matemática',
-        'Português',
-        'Ciências',
-        'História',
+        for (final d in disciplinasDaEscola)
+          if (d != 'Geografia') d,
       ]);
       expect(find.text('Disciplinas atualizadas.'), findsOneWidget);
       // Depois de salvar, a disciplina aparece como encerrada e dá para voltar
@@ -201,8 +209,7 @@ void main() {
       expect(find.text('Encerrada: as notas ficam no boletim'), findsOneWidget);
       expect(habilitado(tester), isFalse);
 
-      await tester.tap(caixa('Geografia'));
-      await tester.pumpAndSettle();
+      await tocar(tester, 'Geografia');
       expect(find.text('Entra ao salvar'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
@@ -214,8 +221,7 @@ void main() {
       await _abrirFicha(tester, fonte);
       await _aba(tester, 'Disciplinas');
 
-      await tester.tap(caixa('Matemática'));
-      await tester.pumpAndSettle();
+      await tocar(tester, 'Matemática');
       expect(find.text('Marque pelo menos uma disciplina.'), findsOneWidget);
       expect(habilitado(tester), isFalse);
       expect(fonte.disciplinasSalvas, isEmpty);
@@ -228,8 +234,7 @@ void main() {
       await _abrirFicha(tester, fonte);
       await _aba(tester, 'Disciplinas');
 
-      await tester.tap(caixa('História'));
-      await tester.pumpAndSettle();
+      await tocar(tester, 'História');
       await tester.tap(salvar());
       await tester.pumpAndSettle();
       expect(find.textContaining('Não foi possível salvar'), findsOneWidget);
@@ -240,15 +245,18 @@ void main() {
 
     testWidgets('no celular a aba cabe na tela', (tester) async {
       final fonte = _fonteComUmAluno();
-      fonte.comNota['a1'] = {
-        'Física',
-      }; // disciplina antiga, fora da lista da escola
-      fonte.alunos.single.disciplinas = ['Matemática', 'Física'];
+      // Disciplina antiga (do fundamental), fora da lista da escola
+      fonte.comNota['a1'] = {'Ciências'};
+      fonte.alunos.single.disciplinas = ['Matemática', 'Ciências'];
       await abrirPainel(tester, fonte, tamanho: _celular);
       await _abrirFicha(tester, fonte);
       await _aba(tester, 'Disciplinas');
-      expect(find.byType(CheckboxListTile), findsNWidgets(6));
-      expect(marcada(tester, 'Física'), isTrue);
+      expect(
+        find.byType(CheckboxListTile),
+        findsNWidgets(disciplinasDaEscola.length + 1),
+      );
+      expect(marcada(tester, 'Ciências'), isTrue);
+      expect(find.text('Salvar disciplinas').hitTestable(), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
   });

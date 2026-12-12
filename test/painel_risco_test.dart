@@ -164,7 +164,7 @@ List<Aluno> gerarAlunos(int n) {
       matricula: 9000 + i,
       nomeCompleto: 'Aluno ${i.toString().padLeft(4, '0')} da Silva',
       email: '',
-      turma: '${i % 9 + 1}º Ano A',
+      turma: '${i % 3 + 1}ª Série A',
       frequencia: 60 + (i % 40).toDouble(),
       notaMediaGeral: 3 + (i % 7),
       riscoEvasao: risco,

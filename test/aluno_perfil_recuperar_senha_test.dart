@@ -86,7 +86,7 @@ class _AcoesFalsas implements AcoesPerfilAluno {
 PerfilAlunoView _perfil(_AcoesFalsas acoes) => PerfilAlunoView(
   nome: 'João Aluno',
   matricula: '2026001',
-  turma: '9º Ano A',
+  turma: '3ª Série A',
   emailAtual: 'joao@aluno.com',
   acoes: acoes,
 );

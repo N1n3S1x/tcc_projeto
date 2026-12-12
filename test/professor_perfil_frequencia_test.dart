@@ -60,7 +60,7 @@ Professor _professor() => Professor(
   email: 'maria@escola.test',
   matricula: 2026002,
   telefone: '(91) 3333-0000',
-  turmas: ['9º Ano A', '9º Ano B'],
+  turmas: ['3ª Série A', '3ª Série B'],
   disciplinas: ['Matemática'],
 );
 
@@ -134,7 +134,7 @@ void main() {
           tamanho,
         );
         expect(find.text('maria@escola.test'), findsOneWidget);
-        expect(find.text('9º Ano A, 9º Ano B'), findsOneWidget);
+        expect(find.text('3ª Série A, 3ª Série B'), findsOneWidget);
         expect(find.text('Matemática'), findsOneWidget);
         expect(_habilitado(tester, 'Salvar dados'), isFalse); // nada mudou
         expect(tester.takeException(), isNull);
@@ -219,7 +219,7 @@ void main() {
           SingleChildScrollView(
             child: HistoricoFrequencia(
               fonte: _FonteFalsa(_tresAulas()),
-              turma: '9º Ano A',
+              turma: '3ª Série A',
               disciplina: 'Matemática',
               aoCorrigir: (_) {},
             ),
@@ -254,7 +254,7 @@ void main() {
         SingleChildScrollView(
           child: HistoricoFrequencia(
             fonte: _FonteFalsa(_tresAulas()),
-            turma: '9º Ano A',
+            turma: '3ª Série A',
             disciplina: 'Matemática',
             aoCorrigir: (_) {},
           ),
@@ -286,7 +286,7 @@ void main() {
         SingleChildScrollView(
           child: HistoricoFrequencia(
             fonte: _FonteFalsa(_tresAulas()),
-            turma: '9º Ano A',
+            turma: '3ª Série A',
             disciplina: 'Matemática',
             aoCorrigir: (dia) => corrigir = dia,
           ),
@@ -310,7 +310,7 @@ void main() {
         SingleChildScrollView(
           child: HistoricoFrequencia(
             fonte: fonte,
-            turma: '9º Ano A',
+            turma: '3ª Série A',
             disciplina: 'Matemática',
             aoCorrigir: (_) {},
           ),
